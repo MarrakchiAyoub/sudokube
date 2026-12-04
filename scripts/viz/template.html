@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudoku Solver Race</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1c1d21; --muted: #6b6e76; --line: #d9d7cf; --line-strong: #1c1d21;
+    --given: #1c1d21; --certain: #0b6e8a; --guess: #d9730d; --wipe: #d93a3a; --done: #1a8a4a; --accent: #1c1d21; --accent-ink: #ffffff;
+    --cell: #ffffff; --cell-alt: #f3f2ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141518; --panel: #1d1e23; --ink: #ecebe6; --muted: #9a9ca4; --line: #34363d; --line-strong: #d8d6cf;
+      --given: #ecebe6; --certain: #4cc3e3; --guess: #f5a04a; --wipe: #ff6b6b; --done: #4cc47e; --accent: #ecebe6; --accent-ink: #141518;
+      --cell: #1d1e23; --cell-alt: #25262c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 16px 40px; }
+  h1 { font-size: clamp(22px, 3.2vw, 30px); margin: 0 0 4px; letter-spacing: -0.01em; }
+  .lede { margin: 0 0 22px; color: var(--muted); max-width: 70ch; }
+  .race { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; container-type: inline-size; }
+  .panel header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .panel h2 { font-size: 18px; margin: 0; }
+  .status { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .panel.done .status { color: var(--done); }
+  .sub { margin: 2px 0 12px; font-size: 13px; color: var(--muted); min-height: 2.8em; }
+  .grid { display: grid; grid-template-columns: repeat(9, 1fr); border: 2px solid var(--line-strong); border-radius: 4px; overflow: hidden; background: var(--line); gap: 1px; }
+  .cell { aspect-ratio: 1; display: grid; place-items: center; background: var(--cell); font-size: 6.4cqw; font-weight: 500; font-variant-numeric: tabular-nums; position: relative; }
+  .cell.bx { background: var(--cell-alt); }
+  .cell.r2 { box-shadow: 0 1px 0 0 var(--line-strong); }
+  .cell.c2 { box-shadow: 1px 0 0 0 var(--line-strong); }
+  .cell.r2.c2 { box-shadow: 1px 0 0 0 var(--line-strong), 0 1px 0 0 var(--line-strong); }
+  .cell.given { color: var(--given); font-weight: 700; }
+  .cell.certain { color: var(--certain); }
+  .cell.guess { color: var(--guess); font-style: italic; }
+  .cell.pop { animation: pop .28s ease-out; }
+  .cell.wipe::after { content: ""; position: absolute; inset: 0; background: var(--wipe); opacity: .0; animation: wipe .45s ease-out; pointer-events: none; }
+  @keyframes pop { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
+  @keyframes wipe { 0% { opacity: .55; } 100% { opacity: 0; } }
+  .counts { display: flex; gap: 14px; margin-top: 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .counts b { color: var(--ink); font-size: 18px; margin-right: 3px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: end; gap: 14px 20px; margin-top: 22px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+  .controls label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  select, button { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--cell); color: var(--ink); padding: 9px 12px; min-height: 42px; }
+  button { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; padding: 9px 28px; cursor: pointer; }
+  button:hover { opacity: .88; }
+  :is(button, select):focus-visible { outline: 3px solid var(--certain); outline-offset: 2px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 16px 2px 0; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { font-style: normal; font-weight: 700; font-size: 16px; }
+  .note { margin: 14px 2px 0; font-size: 13px; color: var(--muted); max-width: 90ch; }
+  @media (prefers-reduced-motion: reduce) { .cell.pop, .cell.wipe::after { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Three ways to solve the same Sudoku</h1>
+  <p class="lede">Each grid replays what the real algorithm wrote into the grid, one number at a time, including the guesses it later took back. Nothing else is shown.</p>
+
+  <section class="race" id="race" aria-label="Solver comparison"></section>
+
+  <section class="controls">
+    <button id="solve" type="button">Solve</button>
+    <label>Difficulty
+      <select id="difficulty">
+        <option value="easy">Easy</option>
+        <option value="medium">Medium</option>
+        <option value="hard">Hard</option>
+        <option value="inkala">Inkala</option>
+      </select>
+    </label>
+    <label>Speed
+      <select id="speed">
+        <option value="5">Slow motion (5 steps/s)</option>
+        <option value="20">Normal (20 steps/s)</option>
+        <option value="100">Fast (100 steps/s)</option>
+        <option value="500">Very fast (500 steps/s)</option>
+        <option value="5000">Turbo (5,000 steps/s)</option>
+      </select>
+    </label>
+  </section>
+
+  <div class="legend" aria-label="Legend">
+    <span><i style="color:var(--given)">5</i> given</span>
+    <span><i style="color:var(--certain)">5</i> forced / deduced</span>
+    <span><i style="color:var(--guess);font-style:italic">5</i> guess</span>
+    <span><i style="color:var(--wipe)">&#9632;</i> number taken back</span>
+  </div>
+  <p class="note" id="note"></p>
+</main>
+
+<script>
+const DATA = /*DATA*/null;
+
+const ALGOS = [
+  { key: "bt",  name: "Backtracking",
+    sub: "Takes the first empty cell, tries 1 to 9, and steps back when stuck. Every number it writes is a guess." },
+  { key: "dlx", name: "Algorithm X (dancing links)",
+    sub: "Exact cover: always works on the most constrained requirement, so many numbers are forced." },
+  { key: "sk",  name: "Sudokube",
+    sub: "Deduces forced numbers with rules R1–R3 until stuck, and only then guesses." },
+];
+const SPEED_FOR = { easy: "5", medium: "5", hard: "5", inkala: "100" };
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function decode(b64) {
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const dv = new DataView(bytes.buffer), out = new Uint16Array(bytes.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = dv.getUint16(i * 2, true);
+  return out;
+}
+
+const raceEl = document.getElementById("race");
+const panels = ALGOS.map(a => {
+  const el = document.createElement("article");
+  el.className = "panel";
+  el.innerHTML = `<header><h2>${a.name}</h2><span class="status">Ready</span></header>
+    <p class="sub">${a.sub}</p><div class="grid" role="img" aria-label="${a.name} grid"></div>
+    <div class="counts"><span><b data-w>0</b>numbers written</span><span><b data-e>0</b>taken back</span></div>`;
+  const grid = el.querySelector(".grid"), cells = [];
+  for (let i = 0; i < 81; i++) {
+    const r = Math.floor(i / 9), c = i % 9, d = document.createElement("div");
+    d.className = "cell" + (((Math.floor(r / 3) + Math.floor(c / 3)) % 2) ? " bx" : "") + (r % 3 === 2 && r < 8 ? " r2" : "") + (c % 3 === 2 && c < 8 ? " c2" : "");
+    grid.appendChild(d); cells.push(d);
+  }
+  raceEl.appendChild(el);
+  return { algo: a, el, cells, status: el.querySelector(".status"), w: el.querySelector("[data-w]"), e: el.querySelector("[data-e]"),
+           events: new Uint16Array(0), idx: 0, val: new Uint8Array(81), kind: new Uint8Array(81), given: new Uint8Array(81),
+           dirty: new Set(), writes: 0, erases: 0, done: false };
+});
+
+const state = { puzzle: null, running: false, progress: 0, last: 0, raf: 0 };
+
+function paint(p, i, animate, wiped) {
+  const d = p.cells[i], v = p.val[i];
+  d.textContent = v ? v : "";
+  d.classList.remove("given", "certain", "guess", "pop", "wipe");
+  if (p.given[i]) d.classList.add("given");
+  else if (p.kind[i] === 1) d.classList.add("certain");
+  else if (p.kind[i] === 2) d.classList.add("guess");
+  if (animate && !REDUCED) {
+    void d.offsetWidth;                       // restart the CSS animation
+    d.classList.add(wiped ? "wipe" : "pop");
+  }
+}
+
+function loadPuzzle(id) {
+  const pz = DATA.puzzles[id];
+  state.puzzle = id;
+  panels.forEach(p => {
+    p.events = decode(pz.traces[p.algo.key]);
+    p.idx = 0; p.writes = 0; p.erases = 0; p.done = false; p.dirty.clear();
+    p.val.fill(0); p.kind.fill(0); p.given.fill(0);
+    for (let i = 0; i < 81; i++) { const g = +pz.grid[i]; if (g) { p.val[i] = g; p.given[i] = 1; } }
+    for (let i = 0; i < 81; i++) paint(p, i, false);
+    p.el.classList.remove("done");
+    p.status.textContent = "Ready";
+    p.w.textContent = "0"; p.e.textContent = "0";
+  });
+  document.getElementById("note").textContent = pz.note;
+}
+
+function advance(p, target, animate) {
+  const end = Math.min(target, p.events.length);
+  while (p.idx < end) {
+    const e = p.events[p.idx++], cell = e & 127, v = (e >> 7) & 15, k = (e >> 11) & 3;
+    if (k === 0) { p.val[cell] = 0; p.kind[cell] = 0; p.erases++; }
+    else { p.val[cell] = v; p.kind[cell] = k; p.writes++; }
+    p.dirty.add(cell);
+    p.lastWipe = p.lastWipe || {}; p.lastWipe[cell] = (k === 0);
+  }
+  for (const cell of p.dirty) paint(p, cell, animate, p.lastWipe[cell]);
+  p.dirty.clear(); p.lastWipe = {};
+  p.w.textContent = p.writes.toLocaleString(); p.e.textContent = p.erases.toLocaleString();
+  if (!p.done && p.idx >= p.events.length) {
+    p.done = true; p.el.classList.add("done");
+    p.status.textContent = "Solved ✓ " + p.events.length.toLocaleString() + " steps";
+  } else if (!p.done) {
+    p.status.textContent = "Solving…";
+  }
+}
+
+function frame(ts) {
+  if (!state.running) return;
+  const rate = +document.getElementById("speed").value;
+  const dt = Math.min(0.1, (ts - state.last) / 1000);
+  state.last = ts;
+  const before = Math.floor(state.progress);
+  state.progress += dt * rate;
+  const target = Math.floor(state.progress);
+  const animate = rate <= 100;
+  panels.forEach(p => { if (!p.done) advance(p, target, animate && (target - before) < 6); });
+  if (panels.every(p => p.done)) { state.running = false; return; }
+  state.raf = requestAnimationFrame(frame);
+}
+
+function solve() {
+  cancelAnimationFrame(state.raf);
+  loadPuzzle(document.getElementById("difficulty").value);
+  state.running = true; state.progress = 0; state.last = performance.now();
+  panels.forEach(p => { p.status.textContent = "Solving…"; });
+  state.raf = requestAnimationFrame(frame);
+}
+
+document.getElementById("solve").addEventListener("click", solve);
+document.getElementById("difficulty").addEventListener("change", e => {
+  state.running = false; cancelAnimationFrame(state.raf);
+  document.getElementById("speed").value = SPEED_FOR[e.target.value];
+  loadPuzzle(e.target.value);
+});
+loadPuzzle("easy");
+</script>
+</body>
+</html>

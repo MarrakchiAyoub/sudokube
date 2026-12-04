@@ -59,7 +59,7 @@ class IncrState:
 
     # -- state protocol -------------------------------------------------
     def copy(self) -> "IncrState":
-        new = IncrState.__new__(IncrState)
+        new = self.__class__.__new__(self.__class__)  # subclasses (e.g. tracing) stay themselves
         new.g, new.n, new.stats = self.g, self.n, self.stats
         new.advanced = self.advanced
         new.cand = self.cand[:]

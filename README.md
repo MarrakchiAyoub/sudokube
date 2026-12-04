@@ -83,6 +83,10 @@ Each solve writes `benchmarks/<UTC timestamp>_<puzzle id>_<solver>.json` (a `_2`
 
 A failed or contradictory solve is still recorded, with `solved: false` and an `error` string. `sudokube report` groups all files by solver and difficulty (solves, success rate, solved-by-propagation rate, median and p95 time, mean guesses, mean candidates after the first fixed point) and compares each solver against `dlx` on puzzles they share.
 
+## Visual comparison
+
+`docs/sudoku-race.html` (open it in any browser, no server needed) replays, side by side, the numbers that plain backtracking, Algorithm X and Sudokube write into the same grid, including guesses that are taken back. The steps are recorded from the real solver code by `scripts/viz/traces.py`; rebuild the page with `.venv/bin/python scripts/viz/build.py`.
+
 ## Layout
 
 ```
