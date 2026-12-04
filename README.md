@@ -85,9 +85,11 @@ A failed or contradictory solve is still recorded, with `solved: false` and an `
 
 ## Visual comparison
 
-`docs/sudoku-race.html` (open it in any browser, no server needed) replays, side by side, the numbers that plain backtracking, Algorithm X and Sudokube write into the same grid, including guesses that are taken back. The steps are recorded from the real solver code by `scripts/viz/traces.py`; rebuild the page with `.venv/bin/python scripts/viz/build.py`.
+`docs/sudoku-race.html` (open it in any browser, no server needed) replays, side by side, the numbers that plain backtracking, Algorithm X, Norvig's solver and Sudokube write into the same grid, including guesses that are taken back. The steps are recorded from the real solver code by `scripts/viz/traces.py`; rebuild the page with `.venv/bin/python scripts/viz/build.py`.
 
 ## Paper
+
+The paper is in this repository (`docs/paper/sudokube.tex`, built PDF `docs/paper/sudokube.pdf`) and cites the code at https://github.com/MarrakchiAyoub/sudokube. It compares Sudokube with backtracking, Algorithm X and Norvig's solver.
 
 `docs/paper/sudokube.tex` is a mathematical write-up of the algorithm: definitions, the three rules, proofs of soundness, termination, order independence and completeness, the link to exact cover (Algorithm X), complexity, and the measured comparison (with its limits). Build it with `pdflatex sudokube.tex` (run twice) in `docs/paper/`, or paste it into Overleaf. The numbers come from `scripts/live/paper_experiments.py`.
 
@@ -100,3 +102,7 @@ src/sudokube/  geometry.py models.py api_client.py cli.py
 scripts/live/  live API, fuzz and profiling scripts (not run by pytest)
 docs/          build-spec.md, live-findings.md
 ```
+
+## License
+
+[MIT](LICENSE). The puzzles in `tests/fixtures/` come from API Ninjas and stay subject to their terms.

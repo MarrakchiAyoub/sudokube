@@ -5,6 +5,9 @@ Only placements and removals are recorded, never candidates or internal state:
 * ``backtracking``: plain depth-first guessing, first empty cell (row-major), values 1..9 in order;
 * ``dlx``: the real ``sudokube.solvers.dlx._Matrix`` search (Algorithm X), observed through its
   ``solution`` stack (append = a row is selected, pop = it is undone);
+* ``norvig``: Peter Norvig's propagate-and-search algorithm ("Solving Every Sudoku Puzzle", 2006),
+  re-implemented from its description: naked-single and hidden-single propagation, then search on the
+  square with the fewest digits (ties by position) on a copy of the state;
 * ``sudokube``: the real ``IncrState`` (R1-R3 propagation) and the real ``search()`` fallback, observed
   through ``eliminate`` (a cell drops to one candidate), ``place`` and ``copy`` (a branch is abandoned).
 
@@ -122,6 +125,72 @@ def dlx(grid, limit=None):
             assert mat.select_given(cell * 9 + v)
     tr.active = True
     return tr, mat.search()
+
+
+# ---------------------------------------------------------------- Norvig's propagate-and-search
+def norvig(grid, limit=None):
+    tr = Trace(grid)
+    tr.limit = limit
+    units = ([[r * 9 + c for c in range(9)] for r in range(9)]
+             + [[r * 9 + c for r in range(9)] for c in range(9)]
+             + [[(br * 3 + r) * 9 + bc * 3 + c for r in range(3) for c in range(3)]
+                for br in range(3) for bc in range(3)])
+    units_of = [[u for u in units if s in u] for s in range(81)]
+    peers = [sorted({x for u in units_of[s] for x in u} - {s}) for s in range(81)]
+    guess_cell = [None]
+    log: list[int] = []  # cells written since the current search level was entered
+
+    def eliminate(vals, s, d):
+        if d not in vals[s]:
+            return True
+        vals[s] = vals[s].replace(d, "")
+        if not vals[s]:
+            return False
+        if len(vals[s]) == 1:
+            d2 = vals[s]
+            if s not in tr.display:
+                tr.emit(s, int(d2), GUESS if s == guess_cell[0] else CERTAIN)
+                log.append(s)
+            if not all(eliminate(vals, s2, d2) for s2 in peers[s]):
+                return False
+        for u in units_of[s]:
+            places = [x for x in u if d in vals[x]]
+            if not places:
+                return False
+            if len(places) == 1 and not assign(vals, places[0], d):
+                return False
+        return True
+
+    def assign(vals, s, d):
+        return all(eliminate(vals, s, d2) for d2 in vals[s].replace(d, ""))
+
+    def search(vals):
+        if all(len(v) == 1 for v in vals):
+            return vals
+        _, s = min((len(vals[x]), x) for x in range(81) if len(vals[x]) > 1)
+        for d in vals[s]:
+            mark = len(log)
+            nxt = vals[:]
+            guess_cell[0] = s
+            ok = assign(nxt, s, d)
+            guess_cell[0] = None
+            res = search(nxt) if ok else None
+            if res:
+                return res
+            while len(log) > mark:  # this branch failed: take its numbers back
+                tr.emit(log[-1], 0, CLEAR)
+                log.pop()
+        return None
+
+    vals = ["123456789"] * 81
+    for cell, v in enumerate(grid_to_internal(grid, 9)):
+        if v >= 0 and not assign(vals, cell, str(v + 1)):
+            return tr, False
+    res = search(vals)
+    if res is None:
+        return tr, False
+    assert {c: int(res[c]) for c in range(81)} == dict(tr.display), "trace does not end on the solved grid"
+    return tr, True
 
 
 # ---------------------------------------------------------------- Sudokube (tensor_incr + fallback search)

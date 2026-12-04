@@ -1,4 +1,4 @@
-"""Build docs/sudoku-race.html: replay of what three algorithms write into the grid.
+"""Build docs/sudoku-race.html: replay of what four algorithms write into the grid.
 
 Run:  .venv/bin/python scripts/viz/build.py
 """
@@ -38,7 +38,7 @@ def main():
         grid = [[int(flat[r * 9 + c]) for c in range(9)] for r in range(9)]
         entry = {"grid": flat, "note": note, "traces": {}}
         counts = {}
-        for name, fn in (("bt", traces.backtracking), ("dlx", traces.dlx), ("sk", traces.sudokube)):
+        for name, fn in (("bt", traces.backtracking), ("dlx", traces.dlx), ("nv", traces.norvig), ("sk", traces.sudokube)):
             tr, ok = fn(grid)
             assert ok, (key, name)
             assert traces.validate_solution(traces.final_grid(grid, tr), 3, 3, grid), (key, name, "trace does not end on a valid grid")

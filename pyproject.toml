@@ -7,6 +7,7 @@ name = "sudokube"
 version = "0.1.0"
 description = "Sudoku solver built on a 3D candidate tensor (rules R1-R3 run to a fixed point), with benchmarks"
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = ["httpx>=0.27", "numpy>=1.26", "python-dotenv>=1.0"]
 

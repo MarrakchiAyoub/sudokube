@@ -19,10 +19,10 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 1240px; margin: 0 auto; padding: 28px 16px 40px; }
+  main { max-width: 1400px; margin: 0 auto; padding: 28px 16px 40px; }
   h1 { font-size: clamp(22px, 3.2vw, 30px); margin: 0 0 4px; letter-spacing: -0.01em; }
   .lede { margin: 0 0 22px; color: var(--muted); max-width: 70ch; }
-  .race { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .race { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; container-type: inline-size; }
   .panel header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .panel h2 { font-size: 18px; margin: 0; }
@@ -59,7 +59,7 @@
 </head>
 <body>
 <main>
-  <h1>Three ways to solve the same Sudoku</h1>
+  <h1>Four ways to solve the same Sudoku</h1>
   <p class="lede">Each grid replays what the real algorithm wrote into the grid, one number at a time, including the guesses it later took back. Nothing else is shown.</p>
 
   <section class="race" id="race" aria-label="Solver comparison"></section>
@@ -102,6 +102,8 @@ const ALGOS = [
     sub: "Takes the first empty cell, tries 1 to 9, and steps back when stuck. Every number it writes is a guess." },
   { key: "dlx", name: "Algorithm X (dancing links)",
     sub: "Exact cover: always works on the most constrained requirement, so many numbers are forced." },
+  { key: "nv",  name: "Norvig's solver",
+    sub: "Propagates naked and hidden singles eagerly, then guesses on the cell with the fewest digits. No pointing rule." },
   { key: "sk",  name: "Sudokube",
     sub: "Deduces forced numbers with rules R1–R3 until stuck, and only then guesses." },
 ];

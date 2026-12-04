@@ -44,17 +44,17 @@ $N^3-N^2$ effective steps, and that a depth-first search over the cell with the 
 procedure complete. We show that the tensor is exactly the live part of the exact-cover matrix used by Knuth's Algorithm~X,
 so that two of the three rules coincide with forced selections of Algorithm~X while the third (pointing) has no counterpart there.
 An incremental implementation with $4N^2$ counters and a work queue removes every candidate at most once.
-Measured on the number of digits written into the grid, Sudokube writes about half as many digits as Algorithm~X on
-Arto Inkala's puzzle ($865$ against $1783$); an ablation shows that the pointing rule alone accounts for this difference.
-On $150$ random minimal puzzles the advantage is small and not statistically significant, and Algorithm~X is faster in
-wall-clock time on typical puzzles. We state these limits as part of the result.
+Measured on the number of digits written into the grid, Sudokube writes about half as many digits as Algorithm~X ($865$ against $1783$) and as Norvig's propagate-and-search solver ($865$ against $1847$) on
+Arto Inkala's puzzle; an ablation shows that the pointing rule alone accounts for this difference.
+On $150$ random minimal puzzles the advantage over Algorithm~X is small and not statistically significant (over Norvig's solver it is $5.1\%$ and significant), and Algorithm~X is faster in
+wall-clock time on typical puzzles. The code is at \url{https://github.com/MarrakchiAyoub/sudokube}. We state these limits as part of the result.
 \end{abstract}
 
 \section{Introduction}
 
 A Sudoku of size $N=wh$ is a partial filling of an $N\times N$ grid by the values $1,\dots,N$ in which every row, column and
 $w\times h$ box must contain each value once. Finding a solution is NP-complete in general \cite{yato2003}, but practical
-solvers either propagate constraints \cite{simonis2005,crook2009} or search an exact-cover formulation with dancing links
+solvers either propagate constraints \cite{simonis2005,crook2009,norvig2006} or search an exact-cover formulation with dancing links
 \cite{knuth2000}.
 
 This work continues \emph{Sudoku-Resolver} \cite{marrakchi2019}, a 2019 JavaScript program for $9\times 9$ grids that removes
@@ -269,28 +269,28 @@ R1--R3 solve without any choice.
 reduced to one candidate; for plain backtracking, a digit tried) or a cell cleared again (\emph{taken back}). The first count $W$ is ``numbers written'', the second $T$ ``taken back''; the grid is solved when $W-T$ equals the number of empty cells.
 Step counts are recorded from the solver code itself (\texttt{scripts/viz/traces.py}) and are deterministic.
 
-\paragraph{Baselines.} \emph{Backtracking}: first empty cell in row-major order, values $1,\dots,9$ in order. \emph{Algorithm X}: the dancing-links solver in the repository, minimum-size column first. \emph{Sudokube}: \texttt{tensor\_incr}.
-All three are written in Python and run on the same machine.
+\paragraph{Baselines.} \emph{Backtracking}: first empty cell in row-major order, values $1,\dots,9$ in order. \emph{Algorithm X}: the dancing-links solver in the repository, minimum-size column first. \emph{Norvig}: the propagate-and-search algorithm of~\cite{norvig2006}, re-implemented from his description (naked-single and hidden-single propagation done eagerly on every elimination, then search on the square with the fewest digits, ties by position, on a copy of the state); it has no pointing rule. \emph{Sudokube}: \texttt{tensor\_incr}.
+All four are written in Python and run on the same machine; the source is at \url{https://github.com/MarrakchiAyoub/sudokube}.
 
 \subsection{Four puzzles}
 
 \begin{table}[ht]
 \centering
-\begin{tabular}{@{}lrrr@{}}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
-Puzzle (givens) & Backtracking & Algorithm X & Sudokube \\
+Puzzle (givens) & Backtracking & Algorithm X & Norvig & Sudokube \\
 \midrule
-Easy, API (61)   & 20 / 0 & 20 / 0 & 20 / 0 \\
-Medium, API (41) & 89 / 49 & 40 / 0 & 40 / 0 \\
-Hard, API (21)   & 662 / 602 & 60 / 0 & 60 / 0 \\
-Inkala (21)      & 49\,558 / 49\,498 & 1\,783 / 1\,723 & \textbf{865 / 805} \\
+Easy, API (61)   & 20 / 0 & 20 / 0 & 20 / 0 & 20 / 0 \\
+Medium, API (41) & 89 / 49 & 40 / 0 & 40 / 0 & 40 / 0 \\
+Hard, API (21)   & 662 / 602 & 60 / 0 & 60 / 0 & 60 / 0 \\
+Inkala (21)      & 49\,558 / 49\,498 & 1\,783 / 1\,723 & 1\,847 / 1\,787 & \textbf{865 / 805} \\
 \bottomrule
 \end{tabular}
 \caption{Numbers written $W$ / taken back $T$. The three API puzzles are real puzzles from API Ninjas; the hard one has more than one solution, so no guess is ever proven wrong.}
 \label{tab:five}
 \end{table}
 
-On the API puzzles Algorithm~X and Sudokube behave identically. On Inkala's puzzle (a single solution, 21 givens) Sudokube writes $865$ digits against $1783$ and takes back $805$ against $1723$: a factor of $2.06$ on digits written and $2.14$ on digits taken back.
+On the API puzzles all three propagation-based solvers behave identically. On Inkala's puzzle (a single solution, 21 givens) Sudokube writes $865$ digits against $1783$ for Algorithm~X and $1847$ for Norvig's solver, and takes back $805$ against $1723$ and $1787$: a factor of $2.06$ (X) or $2.13$ (Norvig) on digits written and $2.14$ or $2.22$ on digits taken back.
 
 \subsection{Ablation: is it the pointing rule?}
 
@@ -303,13 +303,13 @@ To see whether the Inkala result generalises we generated $150$ random $9\times9
 
 \begin{table}[ht]
 \centering
-\begin{tabular}{@{}lrrr@{}}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
- & Algorithm X & Sudokube & Sudokube, no R3 \\
+ & Algorithm X & Norvig & Sudokube & Sudokube, no R3 \\
 \midrule
-$W$ mean / median / max & 68.6 / 58 / 328 & 66.1 / 57 / 289 & 69.9 / 58 / 349 \\
-$T$ mean                  & 12.0 & 9.4 & 13.3 \\
-$W$ total                 & 10\,296 & 9\,912 & 10\,486 \\
+$W$ mean / median / max & 68.6 / 58 / 328 & 70.7 / 58 / 315 & 66.1 / 57 / 289 & 69.9 / 58 / 349 \\
+$T$ mean                  & 12.0 & 14.1 & 9.4 & 13.3 \\
+$W$ total                 & 10\,296 & 10\,611 & 9\,912 & 10\,486 \\
 \bottomrule
 \end{tabular}
 \caption{Steps on $150$ minimal unique $9\times9$ puzzles. Plain backtracking needs a mean of $82\,483$ and a median of $23\,264$ digits (149 of 150 puzzles within five million steps).}
@@ -324,6 +324,7 @@ Comparison (fewer $W$) & wins & ties & losses & sign test $p$ \\
 \midrule
 Sudokube vs.\ Algorithm X, all 150      & 31 & 96 & 23 & 0.34 \\
 Sudokube vs.\ Algorithm X, 54 puzzles where X backtracks & 31 & 3 & 20 & 0.16 \\
+Sudokube vs.\ Norvig, all 150 & 42 & 97 & 11 & $2\times10^{-5}$ \\
 Sudokube vs.\ Sudokube without R3, all 150 & 30 & 106 & 14 & 0.023 \\
 \bottomrule
 \end{tabular}
@@ -331,13 +332,13 @@ Sudokube vs.\ Sudokube without R3, all 150 & 30 & 106 & 14 & 0.023 \\
 \label{tab:sign}
 \end{table}
 
-Across random minimal puzzles Sudokube writes $3.7\%$ fewer digits in total than Algorithm~X; the difference is not statistically significant ($p=0.34$) and it goes the wrong way on $23$ puzzles. R3 does help Sudokube against its own
+Across random minimal puzzles Sudokube writes $3.7\%$ fewer digits in total than Algorithm~X; the difference is not statistically significant ($p=0.34$) and it goes the wrong way on $23$ puzzles. Against Norvig's solver the gap is larger: $5.1\%$ fewer digits in total ($9\,912$ against $10\,611$), $42$ wins against $11$ losses, and the sign test is significant ($p=2\times10^{-5}$). Norvig's solver is slightly worse than Algorithm~X ($11$ wins, $39$ losses against it). We did not investigate why. R3 also helps Sudokube against its own
 ablation ($p=0.023$). The picture is consistent with Section~\ref{sec:x}: pointing helps when it fires and the effect is large on rare, hard instances such as Inkala's.
 
 \subsection{Wall-clock time}
 
-Fewer steps is not less time: Sudokube does more work per step (counters, queue, three rule families). Median time per puzzle in Python: on the $150$ puzzles, \texttt{tensor\_incr} $0.66$~ms, Algorithm~X $0.39$~ms, \texttt{tensor\_naive} $6.3$~ms;
-on Inkala's puzzle, \texttt{tensor\_incr} $4.3$~ms against $8.9$~ms for Algorithm~X. So Algorithm~X is faster on typical puzzles and Sudokube on the one that needs the most search.
+Fewer steps is not less time: Sudokube does more work per step (counters, queue, three rule families). Median time per puzzle in Python: on the $150$ puzzles, \texttt{tensor\_incr} $0.59$~ms, Algorithm~X $0.40$~ms, \texttt{tensor\_naive} $5.9$~ms (Norvig's solver was not timed: only its step counts were recorded);
+on Inkala's puzzle, \texttt{tensor\_incr} $4.2$~ms against $9.0$~ms for Algorithm~X. So Algorithm~X is faster on typical puzzles and Sudokube on the one that needs the most search.
 
 \subsection{Propagation alone}
 
@@ -345,13 +346,13 @@ On the $10+10+10$ API puzzles, rules R1--R3 solve $10/10$ easy, $5/10$ medium an
 
 \subsection{Threats to validity}
 
-(i) The headline result rests on \emph{one} puzzle; on random puzzles the difference is small. A conclusion about hard puzzles in general needs a larger corpus of verified hard puzzles. (ii) Step counts are a proxy and the three algorithms count steps differently (a Sudokube step is a cell becoming determined, an Algorithm~X step is a row selection); both write one cell per step in the displayed grid, but the counts are not a measure of CPU work.
+(i) The headline result rests on \emph{one} puzzle; on random puzzles the difference is small. A conclusion about hard puzzles in general needs a larger corpus of verified hard puzzles. (ii) Step counts are a proxy and the algorithms count steps differently (a Sudokube step is a cell becoming determined, an Algorithm~X step is a row selection, a Norvig step is a square reduced to one digit); both write one cell per step in the displayed grid, but the counts are not a measure of CPU work.
 (iii) Random minimal puzzles are not human-hard puzzles. (iv) Timings are Python timings of one implementation each, measured on one machine. (v) The API's puzzles are often non-unique, which makes them unsuitable for judging deduction.
 
 \section{Conclusion and future work}
 
 Sudokube is a sound, complete and order-independent propagation scheme on a candidate tensor that coincides with the reduced exact-cover matrix, plus one rule (pointing) that exact-cover search lacks.
-On Inkala's puzzle that rule halves the number of digits written compared with Algorithm~X, while on random puzzles the two are close and Algorithm~X is faster. Natural next steps: the converse of R3 (claiming), the line counters of Proposition~\ref{prop:cost}(c)
+On Inkala's puzzle that rule halves the number of digits written compared with Algorithm~X and with Norvig's solver, while on random puzzles Algorithm~X is close and faster in wall-clock time, and Norvig's solver is measurably behind. Natural next steps: the converse of R3 (claiming), the line counters of Proposition~\ref{prop:cost}(c)
 to obtain the $\Ox(N^3)$ bound in the implementation, and a corpus of verified hard puzzles to measure how often the pointing advantage materialises.
 
 \begin{thebibliography}{9}
@@ -359,6 +360,7 @@ to obtain the $\Ox(N^3)$ bound in the implementation, and a corpus of verified h
 \bibitem{yato2003} T.~Yato and T.~Seta. Complexity and completeness of finding another solution and its application to puzzles. \emph{IEICE Trans.\ Fundamentals}, E86-A(5):1052--1060, 2003.
 \bibitem{simonis2005} H.~Simonis. Sudoku as a constraint problem. In \emph{Modelling and Reformulating Constraint Satisfaction Problems (CP workshop)}, 2005.
 \bibitem{crook2009} J.~F.~Crook. A pencil-and-paper algorithm for solving Sudoku puzzles. \emph{Notices of the AMS}, 56(4):460--468, 2009.
+\bibitem{norvig2006} P.~Norvig. Solving every Sudoku puzzle. \url{https://norvig.com/sudoku.html}, 2006.
 \bibitem{marrakchi2019} A.~Marrakchi. Sudoku-Resolver. \url{https://github.com/MarrakchiAyoub/Sudoku-Resolver}, 2019.
 \end{thebibliography}
 
