@@ -15,6 +15,7 @@ An event is pushed when its counter drops to 1 (R1/R2) or when the support of a
 from __future__ import annotations
 
 from collections import deque
+from functools import lru_cache
 from typing import Sequence
 
 import numpy as np
@@ -25,6 +26,15 @@ from .base import SOLVER_VERSION, grid_to_internal
 from .search import new_tensor_stats, run_tensor_solver
 
 _CELL, _UNIT, _BOX = 0, 1, 2
+
+
+@lru_cache(maxsize=None)
+def _cell_idx(geom: Geometry):
+    """Per cell: its three unit ids, their counter offsets (unit * n) and its box-key base."""
+    n = geom.n
+    return tuple(
+        (ru, cu, bu, ru * n, cu * n, bu * n, (bu - 2 * n) * n) for ru, cu, bu in geom.cell_units
+    )
 
 
 class IncrState:
@@ -41,6 +51,8 @@ class IncrState:
         self.total = n**3
         self.unsolved = n * n if n > 1 else 0
         self.contra = False
+        self.n2 = 2 * n
+        self.cell_idx = _cell_idx(geom)
 
     # -- state protocol -------------------------------------------------
     def copy(self) -> "IncrState":
@@ -54,6 +66,8 @@ class IncrState:
         new.total = self.total
         new.unsolved = self.unsolved
         new.contra = self.contra
+        new.n2 = self.n2
+        new.cell_idx = self.cell_idx
         return new
 
     def load_givens(self, flat: Sequence[int]) -> None:
@@ -82,31 +96,44 @@ class IncrState:
     # -- operators ------------------------------------------------------
     def eliminate(self, cell: int, v: int) -> bool:
         bit = 1 << v
-        cand = self.cand[cell]
-        if not cand & bit:
+        cand = self.cand
+        mask = cand[cell]
+        if not mask & bit:
             return False
-        self.cand[cell] = cand ^ bit
-        k = self.cell_cnt[cell] - 1
-        self.cell_cnt[cell] = k
+        cand[cell] = mask ^ bit
+        queue = self.queue
+        cell_cnt = self.cell_cnt
+        k = cell_cnt[cell] - 1
+        cell_cnt[cell] = k
         if k == 1:
             self.unsolved -= 1
-            self.queue.append((_CELL, cell, 0))
+            queue.append((_CELL, cell, 0))
         elif k == 0:
             self.contra = True
-        n = self.n
         ucnt = self.ucnt
-        for u in self.g.cell_units[cell]:
-            idx = u * n + v
-            k = ucnt[idx] - 1
-            ucnt[idx] = k
-            if k == 1:
-                self.queue.append((_UNIT, u, v))
-            elif k == 0:
-                self.contra = True
-        key = (u - 2 * n) * n + v  # u is the box unit here
-        if not self.pending[key]:
+        ru, cu, bu, ri, ci, bi, key = self.cell_idx[cell]
+        k = ucnt[ri + v] - 1
+        ucnt[ri + v] = k
+        if k == 1:
+            queue.append((_UNIT, ru, v))
+        elif k == 0:
+            self.contra = True
+        k = ucnt[ci + v] - 1
+        ucnt[ci + v] = k
+        if k == 1:
+            queue.append((_UNIT, cu, v))
+        elif k == 0:
+            self.contra = True
+        k = ucnt[bi + v] - 1
+        ucnt[bi + v] = k
+        if k == 1:
+            queue.append((_UNIT, bu, v))
+        elif k == 0:
+            self.contra = True
+        key += v
+        if k >= 2 and not self.pending[key]:  # k = box support now; < 2 is R1's job
             self.pending[key] = 1
-            self.queue.append((_BOX, u - 2 * n, v))
+            queue.append((_BOX, bu - self.n2, v))
         self.total -= 1
         self.stats.candidates_eliminated += 1
         return True
