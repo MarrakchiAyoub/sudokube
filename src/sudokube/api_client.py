@@ -225,7 +225,7 @@ class ApiNinjasClient:
         delay: float = 0.2,
         cache: PuzzleCache | None = None,
         http: httpx.Client | None = None,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], None] | None = None,
     ) -> None:
         self._key = api_key if api_key is not None else load_api_key()
         self.base_url = base_url
@@ -234,7 +234,7 @@ class ApiNinjasClient:
         self.delay = delay
         self.cache = cache or PuzzleCache()
         self._http = http or httpx.Client(timeout=timeout)
-        self._sleep = sleep
+        self._sleep = sleep if sleep is not None else time.sleep
         self._last_request: float | None = None
         self.requests_made = 0
 
@@ -243,6 +243,12 @@ class ApiNinjasClient:
 
     def close(self) -> None:
         self._http.close()
+
+    def __enter__(self) -> "ApiNinjasClient":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
 
     def _pace(self) -> None:
         if self._last_request is not None and self.delay > 0:
