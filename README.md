@@ -4,6 +4,18 @@ Sudokube solves Sudoku with a **3D candidate tensor**: a binary cube `C[r, c, v]
 
 > The API Ninjas free tier does not permit commercial use.
 
+## Origin: a continuation of Sudoku-Resolver
+
+Sudokube continues [Sudoku-Resolver](https://github.com/MarrakchiAyoub/Sudoku-Resolver), a small JavaScript solver by Ayoub Marrakchi. That version keeps a list of possible values per cell and repeatedly (a) fills a cell with one possibility left, which is rule R2 here, and (b) fills a cell holding a value no other cell of its row, column or box can take, which is rule R1 here. It has no stopping test and no search, so it solves only medium grids (fewer than 48 blanks) and loops forever on a hard one.
+
+What Sudokube adds: the candidate tensor, rule R3 (pointing), a fixed-point loop that stops when nothing changes, contradiction detection, a backtracking fallback so every valid puzzle is solved, an incremental O(N^3) version, any box shape and size, a DLX baseline, and benchmarks on puzzles from API Ninjas.
+
+## Origins
+
+Sudokube is the continuation of [Sudoku-Resolver](https://github.com/MarrakchiAyoub/Sudoku-Resolver), a 2019 JavaScript mini program by the same author. That version is 9x9 only and applies three ideas in a loop: remove the values already placed in a cell's row, column and box (candidate cleaning), fill a cell that has a single candidate (here R2), and fill a cell holding the only candidate for a value in its row, column or square (here R1). It has no pointing rule and no search, so, as its README warns, it can loop forever on hard grids.
+
+What this project adds: the candidate tensor `C[r, c, v]`, rule **R3** (pointing), the backtracking fallback so every valid puzzle is solved, any box shape and size, an incremental O(N^3) implementation, a dancing-links baseline, API Ninjas input and per-solve benchmark files.
+
 ## Install and set the API key
 
 ```bash

@@ -43,3 +43,16 @@ Median per-puzzle times before -> after: hard fixtures 1.62 -> 0.74 ms, 16x16 ra
 - Changing the guess rule (tie-breaking by peer degree): the spec fixes "fewest candidates, then lowest row, then column", and the hard API puzzles never backtrack, so depth rather than choice dominates.
 - Extra rules (naked pairs, X-wing): they would change the fixed point and the headline solved-by-propagation metric, so they would need your decision.
 - Vectorizing `tensor_naive`'s R1 scan: it would stop being the faithful per-check reference.
+
+## Rules beyond R1-R3 (measured, not added to the solvers)
+
+The original JavaScript project uses candidate cleaning, naked single and hidden single only; Sudokube adds R3 (pointing). Further standard rules exist: claiming (box-line reduction, the converse of R3), naked pairs/triples, hidden pairs/triples, and fish (X-wing, swordfish). `scripts/live/extra_rules.py` stacked them on the R1-R3 fixed point and counted puzzles solved with zero guesses (60 minimal unique-solution 9x9 puzzles, all rules sound):
+
+| rule set | solved by propagation |
+| --- | --- |
+| R1-R3 | 45/60 |
+| + claiming | 47/60 |
+| + naked pairs/triples | 48/60 |
+| + hidden pairs/triples, + fish | 48/60 (no further gain) |
+
+Inkala's puzzle stays at 0/1 for every set. Claiming is the natural companion to R3, but any of them would change the headline metric, so they are left out unless you decide otherwise.
