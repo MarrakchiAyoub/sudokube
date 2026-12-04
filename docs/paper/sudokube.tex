@@ -6,6 +6,7 @@
 \usepackage[margin=2.6cm]{geometry}
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{booktabs}
+\usepackage{xcolor}
 \usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 
 \theoremstyle{plain}
@@ -273,7 +274,7 @@ All three are written in Python and run on the same machine.
 
 \subsection{Four puzzles}
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering
 \begin{tabular}{@{}lrrr@{}}
 \toprule
@@ -300,7 +301,7 @@ only the branching rule differs. The advantage on Inkala's puzzle is therefore a
 
 To see whether the Inkala result generalises we generated $150$ random $9\times9$ puzzles with a unique solution that are \emph{minimal} (removing any given would break uniqueness; mean $24.3$ givens), with a fixed seed.
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering
 \begin{tabular}{@{}lrrr@{}}
 \toprule
@@ -315,7 +316,7 @@ $W$ total                 & 10\,296 & 9\,912 & 10\,486 \\
 \label{tab:random}
 \end{table}
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
