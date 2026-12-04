@@ -52,12 +52,17 @@ The loop repeats until a pass changes nothing: the **fixed point**. Because the 
 
 **Fallback.** When the loop stalls on an unsolved state, pick the unsolved cell with the fewest candidates (ties: lowest row, then column), copy the tensor, `place` its smallest candidate and propagate again. A contradiction restores the copy and tries the next candidate; running out of candidates backtracks one level. A solve with **zero guesses** is *solved by propagation alone*, the headline metric.
 
+### Optional rules R4-R6
+
+Beyond R1-R3, the `*_adv` solvers also apply, after each R1-R3 fixed point, until nothing changes: **R4 naked subsets** (k cells of a unit whose candidates are only k values own them, so those values leave the unit's other cells), **R5 hidden subsets** (k values that fit only in the same k cells own those cells, so other values leave them), both for k = 2, 3, 4, and **R6 X-wing** (a value confined to the same two columns in two rows, or the reverse, leaves the rest of those columns or rows). They are shared code (`solvers/advanced.py`), only remove candidates and never a value that belongs to a solution. They reduce guesses (Inkala's puzzle: 82 to 31) at a time cost, so they are off by default: `--solver tensor_incr_adv`.
+
 ### Solvers
 
 | name | what it is |
 | --- | --- |
 | `tensor_naive` | numpy boolean array, pass-based, support counts recomputed on each check: Theta(N^3) per pass |
 | `tensor_incr` | same rules and fixed point with per-cell bitmasks, 4N^2 counters and a work queue; each candidate is removed once, so propagation is O(N^3) |
+| `tensor_naive_adv`, `tensor_incr_adv` | the two tensor solvers plus the optional rules R4-R6 below (not part of `--solver all`) |
 | `dlx` | Knuth's Algorithm X with dancing links on the exact-cover matrix; external baseline with no R3 |
 
 Both tensor solvers share one backtracking fallback (`solvers/search.py`) and one geometry module, and are tested to reach the identical candidate tensor at the first fixed point. All solvers are pure; timing is taken by the caller with `perf_counter_ns` and GC disabled, excluding fetch, validation and file writes.

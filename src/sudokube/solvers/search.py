@@ -20,8 +20,9 @@ from ..models import SolveResult, SolveStats
 from .base import grid_to_internal
 
 
-def new_tensor_stats() -> SolveStats:
+def new_tensor_stats(advanced: bool = False) -> SolveStats:
     return SolveStats(
+        advanced_eliminations=0 if advanced else None,
         passes=0,
         r1_placements=0,
         r2_placements=0,
@@ -77,10 +78,11 @@ def run_tensor_solver(
     grid: Sequence[Sequence[int]],
     box_w: int,
     box_h: int,
+    advanced: bool = False,
 ) -> SolveResult:
     """Common solve flow: load givens, propagate to the first fixed point, then search."""
     t0 = time.perf_counter_ns()
-    stats = new_tensor_stats()
+    stats = new_tensor_stats(advanced)
     n = box_w * box_h
     try:
         flat = grid_to_internal(grid, n)
@@ -89,7 +91,7 @@ def run_tensor_solver(
     geom = get_geometry(box_w, box_h)
     stats.givens = sum(1 for v in flat if v >= 0)
     stats.initial_candidates = n**3
-    state = state_cls(geom, stats)
+    state = state_cls(geom, stats, advanced=advanced)
     state.load_givens(flat)
     ok = state.propagate()
     stats.first_fixpoint_ns = time.perf_counter_ns() - t0

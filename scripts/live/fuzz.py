@@ -30,8 +30,8 @@ from helpers import HARD_PUZZLE, random_puzzle  # noqa: E402
 from sudokube.solvers import tensor_incr, tensor_naive  # noqa: E402
 from sudokube.solvers.base import validate_solution  # noqa: E402
 from sudokube.solvers.dlx import DLX  # noqa: E402
-from sudokube.solvers.tensor_incr import TensorIncr  # noqa: E402
-from sudokube.solvers.tensor_naive import TensorNaive  # noqa: E402
+from sudokube.solvers.tensor_incr import TensorIncr, TensorIncrAdv  # noqa: E402
+from sudokube.solvers.tensor_naive import TensorNaive, TensorNaiveAdv  # noqa: E402
 
 FAIL_DIR = ROOT / "scratch" / "live" / "failures"
 # (box_w, box_h, number of puzzles, include naive?)
@@ -43,12 +43,13 @@ def check_puzzle(puzzle, bw, bh, solution, tag, failures, counters):
     n = bw * bh
     probs = []
     results = {}
-    for name, solver in (("tensor_naive", TensorNaive()), ("tensor_incr", TensorIncr()), ("dlx", DLX())):
+    for name, solver in (("tensor_naive", TensorNaive()), ("tensor_incr", TensorIncr()), ("dlx", DLX()),
+                         ("tensor_naive_adv", TensorNaiveAdv()), ("tensor_incr_adv", TensorIncrAdv())):
         try:
             results[name] = solver.solve([r[:] for r in puzzle], bw, bh)
         except Exception as exc:  # noqa: BLE001
             probs.append(f"{name} crashed: {type(exc).__name__}: {exc}")
-    if len(results) == 3:
+    if len(results) == 5:
         solvable = {k: r.solved for k, r in results.items()}
         if len(set(solvable.values())) != 1:
             probs.append(f"solvers disagree on solvability: {solvable}")
@@ -67,6 +68,18 @@ def check_puzzle(puzzle, bw, bh, solution, tag, failures, counters):
                 probs.append(f"{k}: eliminated {s.candidates_eliminated} != {n**3} - {s.candidates_after_first_fixpoint}")
             if r.solved and s.guesses == 0 and not (1 <= s.passes <= n**3 - n**2 + 1) and k == "tensor_naive":
                 probs.append(f"{k}: passes {s.passes} out of bounds")
+        ok_c, Cc = tensor_naive.first_fixpoint_tensor(puzzle, bw, bh, advanced=True)
+        ok_d, Cd = tensor_incr.first_fixpoint_tensor(puzzle, bw, bh, advanced=True)
+        if ok_c != ok_d:
+            probs.append(f"advanced fixpoint contradiction flag differs: naive={ok_c} incr={ok_d}")
+        elif ok_c:
+            if not np.array_equal(Cc, Cd):
+                probs.append("advanced first-fixpoint tensors differ between naive and incr")
+            if solution is not None and not all(Cc[r, c, solution[r][c] - 1] for r in range(n) for c in range(n)):
+                probs.append("advanced rules eliminated the true value")
+            ok_base, Cbase = tensor_incr.first_fixpoint_tensor(puzzle, bw, bh)
+            if ok_base and not (Cc <= Cbase).all():
+                probs.append("advanced fixpoint is weaker than the basic one")
         a = results["tensor_naive"].stats
         b = results["tensor_incr"].stats
         if (results["tensor_naive"].error is None and results["tensor_incr"].error is None

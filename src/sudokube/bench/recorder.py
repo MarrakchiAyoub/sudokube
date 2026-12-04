@@ -25,13 +25,20 @@ import numpy as np
 from ..models import Puzzle, SolveResult, SolveStats
 from ..solvers.base import Solver, validate_solution
 from ..solvers.dlx import DLX
-from ..solvers.tensor_incr import TensorIncr
-from ..solvers.tensor_naive import TensorNaive
+from ..solvers.tensor_incr import TensorIncr, TensorIncrAdv
+from ..solvers.tensor_naive import TensorNaive, TensorNaiveAdv
 
 log = logging.getLogger("sudokube.bench")
 
 SCHEMA_VERSION = 1
-SOLVERS: dict[str, type] = {"tensor_naive": TensorNaive, "tensor_incr": TensorIncr, "dlx": DLX}
+SOLVERS: dict[str, type] = {
+    "tensor_naive": TensorNaive,
+    "tensor_incr": TensorIncr,
+    "dlx": DLX,
+    "tensor_naive_adv": TensorNaiveAdv,
+    "tensor_incr_adv": TensorIncrAdv,
+}
+CORE_SOLVERS = ["tensor_naive", "tensor_incr", "dlx"]  # what `--solver all` runs
 INDEX_COLUMNS = [
     "run_id", "timestamp_utc", "solver", "puzzle_id", "difficulty", "size", "givens", "solved",
     "correct", "solved_by_propagation", "elapsed_ns_median", "passes", "guesses", "backtracks",
@@ -40,7 +47,7 @@ INDEX_COLUMNS = [
 STAT_KEYS = [
     "passes", "r1_placements", "r2_placements", "r3_applications", "r3_eliminations",
     "candidates_eliminated", "initial_candidates", "candidates_after_first_fixpoint",
-    "guesses", "backtracks", "max_depth", "nodes", "link_updates",
+    "guesses", "backtracks", "max_depth", "advanced_eliminations", "nodes", "link_updates",
 ]
 
 

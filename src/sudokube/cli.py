@@ -17,7 +17,7 @@ from .api_client import (
     QuotaExceededError,
     load_puzzle_file,
 )
-from .bench.recorder import SOLVERS, Recorder, RunRecord, make_solver
+from .bench.recorder import CORE_SOLVERS, SOLVERS, Recorder, RunRecord, make_solver
 from .bench.report import fmt_ns, verify_benchmarks, write_report
 from .models import Grid, Puzzle
 
@@ -51,7 +51,7 @@ def _common(p: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sudokube", description="Sudoku solver benchmarks (3D candidate tensor).")
     sub = parser.add_subparsers(dest="command", required=True)
-    solver_choices = [*SOLVERS, "all"]
+    solver_choices = [*SOLVERS, "all"]  # "all" = tensor_naive, tensor_incr, dlx; *_adv add rules R4-R6
 
     s = sub.add_parser("solve", help="solve one puzzle and record a benchmark")
     _common(s)
@@ -84,7 +84,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _solver_names(choice: str) -> list[str]:
-    return list(SOLVERS) if choice == "all" else [choice]
+    return list(CORE_SOLVERS) if choice == "all" else [choice]
 
 
 def _print_record(puzzle: Puzzle, rec: RunRecord) -> None:

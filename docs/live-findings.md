@@ -44,15 +44,19 @@ Median per-puzzle times before -> after: hard fixtures 1.62 -> 0.74 ms, 16x16 ra
 - Extra rules (naked pairs, X-wing): they would change the fixed point and the headline solved-by-propagation metric, so they would need your decision.
 - Vectorizing `tensor_naive`'s R1 scan: it would stop being the faithful per-check reference.
 
-## Rules beyond R1-R3 (measured, not added to the solvers)
+## Rules beyond R1-R3
 
-The original JavaScript project uses candidate cleaning, naked single and hidden single only; Sudokube adds R3 (pointing). Further standard rules exist: claiming (box-line reduction, the converse of R3), naked pairs/triples, hidden pairs/triples, and fish (X-wing, swordfish). `scripts/live/extra_rules.py` stacked them on the R1-R3 fixed point and counted puzzles solved with zero guesses (60 minimal unique-solution 9x9 puzzles, all rules sound):
+The original JavaScript project uses candidate cleaning, naked single and hidden single only; Sudokube adds R3 (pointing). The `tensor_naive_adv` / `tensor_incr_adv` solvers add **R4** naked pairs/triples/quadruples, **R5** hidden pairs/triples/quadruples and **R6** X-wing (`solvers/advanced.py`). Claiming (box-line reduction) and larger fish (swordfish) are not included. They are opt-in so the spec's R1-R3 fixed point and headline metric stay the default.
 
-| rule set | solved by propagation |
-| --- | --- |
-| R1-R3 | 45/60 |
-| + claiming | 47/60 |
-| + naked pairs/triples | 48/60 |
-| + hidden pairs/triples, + fish | 48/60 (no further gain) |
+Verification: unit tests for each rule on hand-built boards (exact eliminated candidates), naive vs incr reaching the same advanced fixed point on 40 puzzles, the true solution always surviving, never weaker than R1-R3, plus the fuzz script (1,674 puzzles, all five solvers, 0 failures). `scripts/live/adv_compare.py`:
 
-Inkala's puzzle stays at 0/1 for every set. Claiming is the natural companion to R3, but any of them would change the headline metric, so they are left out unless you decide otherwise.
+| corpus | solver | solved by propagation | mean guesses | median time |
+| --- | --- | --- | --- | --- |
+| 60 minimal unique 9x9 | tensor_incr | 45/60 | 1.42 | 0.61 ms |
+| | tensor_incr_adv | 47/60 | 1.15 | 0.80 ms |
+| Inkala | tensor_incr | 0/1 | 82 | 6.6 ms |
+| | tensor_incr_adv | 0/1 | 31 | 22.9 ms |
+| API medium (10) | either | 5/10 | 0.8 | 0.5 / 0.8 ms |
+| API hard (10) | either | 0/10 | 15.3 / 15.4 | 0.8 / 7.9 ms |
+
+So the extra rules cut guesses on genuinely hard unique puzzles and turn 2 of 60 minimal puzzles into guess-free solves, but cost more time than they save in the fallback search because the pass reruns at every guess. They did not help the real API hard puzzles at all: those have several solutions, which no deduction rule can resolve (an earlier prototype that also had claiming got 48/60).

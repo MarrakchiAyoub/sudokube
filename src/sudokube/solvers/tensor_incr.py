@@ -22,6 +22,7 @@ import numpy as np
 
 from ..geometry import Geometry, get_geometry
 from ..models import SolveResult, SolveStats
+from .advanced import advanced_pass
 from .base import SOLVER_VERSION, grid_to_internal
 from .search import new_tensor_stats, run_tensor_solver
 
@@ -38,8 +39,9 @@ def _cell_idx(geom: Geometry):
 
 
 class IncrState:
-    def __init__(self, geom: Geometry, stats: SolveStats) -> None:
+    def __init__(self, geom: Geometry, stats: SolveStats, advanced: bool = False) -> None:
         n = geom.n
+        self.advanced = advanced
         self.g = geom
         self.n = n
         self.stats = stats
@@ -59,6 +61,7 @@ class IncrState:
     def copy(self) -> "IncrState":
         new = IncrState.__new__(IncrState)
         new.g, new.n, new.stats = self.g, self.n, self.stats
+        new.advanced = self.advanced
         new.cand = self.cand[:]
         new.cell_cnt = self.cell_cnt[:]
         new.ucnt = self.ucnt[:]
@@ -94,6 +97,9 @@ class IncrState:
         n = self.n
         flat = [c.bit_length() for c in self.cand]  # single candidate v -> v + 1
         return [flat[r * n : (r + 1) * n] for r in range(n)]
+
+    def snapshot(self) -> list[int]:
+        return self.cand[:]
 
     # -- operators ------------------------------------------------------
     def eliminate(self, cell: int, v: int) -> bool:
@@ -195,6 +201,13 @@ class IncrState:
 
     # -- fixed point ----------------------------------------------------
     def propagate(self) -> bool:
+        while True:
+            if not self._drain():
+                return False
+            if not self.advanced or advanced_pass(self) == 0:
+                return True
+
+    def _drain(self) -> bool:
         n = self.n
         queue, stats = self.queue, self.stats
         while queue and not self.contra:
@@ -238,11 +251,21 @@ class TensorIncr:
         return run_tensor_solver(IncrState, grid, box_w, box_h)
 
 
-def first_fixpoint_tensor(grid: Sequence[Sequence[int]], box_w: int, box_h: int):
+class TensorIncrAdv:
+    """``tensor_incr`` plus the optional rules R4-R6 (naked/hidden subsets, X-wing)."""
+
+    name = "tensor_incr_adv"
+    version = SOLVER_VERSION
+
+    def solve(self, grid: Sequence[Sequence[int]], box_w: int, box_h: int) -> SolveResult:
+        return run_tensor_solver(IncrState, grid, box_w, box_h, advanced=True)
+
+
+def first_fixpoint_tensor(grid: Sequence[Sequence[int]], box_w: int, box_h: int, advanced: bool = False):
     """Return ``(ok, C)``: the candidate tensor at the first fixed point (for tests)."""
     geom = get_geometry(box_w, box_h)
     n = geom.n
-    state = IncrState(geom, new_tensor_stats())
+    state = IncrState(geom, new_tensor_stats(advanced), advanced=advanced)
     state.load_givens(grid_to_internal(grid, n))
     ok = state.propagate()
     C = np.zeros((n, n, n), dtype=bool)

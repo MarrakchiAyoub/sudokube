@@ -27,6 +27,7 @@ class SolveStats:
     backtracks: int | None = None
     max_depth: int | None = None
     solved_by_propagation: bool | None = None
+    advanced_eliminations: int | None = None  # R4-R6; None unless the advanced rules are on
     # dlx only
     nodes: int | None = None
     link_updates: int | None = None

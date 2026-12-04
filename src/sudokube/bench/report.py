@@ -12,7 +12,7 @@ from typing import Any, Iterable
 
 from ..solvers.base import validate_solution
 
-SOLVER_ORDER = ["tensor_naive", "tensor_incr", "dlx"]
+SOLVER_ORDER = ["tensor_naive", "tensor_incr", "tensor_naive_adv", "tensor_incr_adv", "dlx"]
 
 
 def load_records(bench_dir: Path | str) -> list[dict[str, Any]]:

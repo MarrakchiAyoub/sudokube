@@ -15,6 +15,7 @@ import numpy as np
 
 from ..geometry import Geometry, get_geometry
 from ..models import SolveResult, SolveStats
+from .advanced import advanced_pass
 from .base import SOLVER_VERSION, grid_to_internal
 from .search import new_tensor_stats, run_tensor_solver
 
@@ -28,7 +29,11 @@ def _tables(box_w: int, box_h: int):
 
 
 class NaiveState:
-    def __init__(self, geom: Geometry, stats: SolveStats, C: np.ndarray | None = None) -> None:
+    def __init__(
+        self, geom: Geometry, stats: SolveStats, C: np.ndarray | None = None, advanced: bool = False
+    ) -> None:
+        self.advanced = advanced
+        self.pow2 = 1 << np.arange(geom.n, dtype=np.int64)
         self.g = geom
         self.n = geom.n
         self.stats = stats
@@ -43,6 +48,7 @@ class NaiveState:
     def copy(self) -> "NaiveState":
         new = NaiveState.__new__(NaiveState)
         new.g, new.n, new.stats = self.g, self.n, self.stats
+        new.advanced, new.pow2 = self.advanced, self.pow2
         new.C = self.C.copy()
         new.C2 = new.C.reshape(self.n * self.n, self.n)
         new.total = self.total
@@ -69,6 +75,18 @@ class NaiveState:
 
     def to_grid(self) -> list[list[int]]:
         return (self.C.argmax(axis=2) + 1).tolist()
+
+    def snapshot(self) -> list[int]:
+        """Candidate bitmask of every cell (bit v = value v)."""
+        return (self.C2.astype(np.int64) @ self.pow2).tolist()
+
+    def eliminate(self, cell: int, v: int) -> bool:
+        if not self.C2[cell, v]:
+            return False
+        self.C2[cell, v] = False
+        self.total -= 1
+        self.stats.candidates_eliminated += 1
+        return True
 
     # -- operator -------------------------------------------------------
     def place(self, cell: int, v: int) -> int:
@@ -161,6 +179,14 @@ class NaiveState:
         return not boxes.all()
 
     def propagate(self) -> bool:
+        while True:
+            if not self._basic():
+                return False
+            if not self.advanced or advanced_pass(self) == 0:
+                return True
+
+    def _basic(self) -> bool:
+        """R1-R3 to their fixed point. False on contradiction."""
         if self.contra:
             return False
         while True:
@@ -182,10 +208,20 @@ class TensorNaive:
         return run_tensor_solver(NaiveState, grid, box_w, box_h)
 
 
-def first_fixpoint_tensor(grid: Sequence[Sequence[int]], box_w: int, box_h: int):
+class TensorNaiveAdv:
+    """``tensor_naive`` plus the optional rules R4-R6 (naked/hidden subsets, X-wing)."""
+
+    name = "tensor_naive_adv"
+    version = SOLVER_VERSION
+
+    def solve(self, grid: Sequence[Sequence[int]], box_w: int, box_h: int) -> SolveResult:
+        return run_tensor_solver(NaiveState, grid, box_w, box_h, advanced=True)
+
+
+def first_fixpoint_tensor(grid: Sequence[Sequence[int]], box_w: int, box_h: int, advanced: bool = False):
     """Return ``(ok, C)``: the candidate tensor at the first fixed point (for tests)."""
     geom = get_geometry(box_w, box_h)
-    state = NaiveState(geom, new_tensor_stats())
+    state = NaiveState(geom, new_tensor_stats(advanced), advanced=advanced)
     state.load_givens(grid_to_internal(grid, geom.n))
     ok = state.propagate()
     return ok, state.C.copy()

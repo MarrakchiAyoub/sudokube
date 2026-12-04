@@ -130,3 +130,12 @@ def test_python_dash_m_entrypoint():
     import subprocess, sys
     out = subprocess.run([sys.executable, "-m", "sudokube", "--help"], capture_output=True, text=True)
     assert out.returncode == 0 and "solve" in out.stdout
+
+
+def test_advanced_solver_selectable_and_recorded(tmp_path):
+    f = tmp_path / "p.json"
+    f.write_text(json.dumps({"puzzle": HARD_PUZZLE, "difficulty": "hard"}))
+    assert run("solve", "--file", str(f), "--solver", "tensor_incr_adv", "--repeat", "1") == 0
+    doc = json.loads(next((tmp_path / "benchmarks").glob("*_tensor_incr_adv.json")).read_text())
+    assert doc["solver"] == "tensor_incr_adv" and doc["stats"]["advanced_eliminations"] > 0
+    assert run("verify") == 0
