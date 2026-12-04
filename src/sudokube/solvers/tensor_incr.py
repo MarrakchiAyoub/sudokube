@@ -53,6 +53,7 @@ class IncrState:
         self.contra = False
         self.n2 = 2 * n
         self.cell_idx = _cell_idx(geom)
+        self.placed = bytearray(n * n)  # cell's value already pushed out to its peers
 
     # -- state protocol -------------------------------------------------
     def copy(self) -> "IncrState":
@@ -66,6 +67,7 @@ class IncrState:
         new.total = self.total
         new.unsolved = self.unsolved
         new.contra = self.contra
+        new.placed = bytearray(self.placed)
         new.n2 = self.n2
         new.cell_idx = self.cell_idx
         return new
@@ -144,6 +146,9 @@ class IncrState:
         if not (cand >> v) & 1:
             self.contra = True
             return False
+        if self.placed[cell]:  # candidates only shrink, so a finished placement stays finished
+            return False
+        self.placed[cell] = 1
         changed = False
         others = cand & ~(1 << v)
         while others:
