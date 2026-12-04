@@ -125,13 +125,17 @@ def dlx(grid, limit=None):
 
 
 # ---------------------------------------------------------------- Sudokube (tensor_incr + fallback search)
-def sudokube(grid, limit=None):
+def sudokube(grid, limit=None, no_r3=False):
     tr = Trace(grid)
     tr.limit = limit
     tr.guess_next = False
     tr.guess_cell = None
 
     class Traced(IncrState):
+        def _pointing(self, b, v):
+            if not no_r3:  # ablation switch: R3 off leaves only R1 and R2
+                super()._pointing(b, v)
+
         def eliminate(self, cell, v):
             before = self.cell_cnt[cell]
             done = super().eliminate(cell, v)

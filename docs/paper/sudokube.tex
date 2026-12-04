@@ -1,0 +1,364 @@
+% Build:  pdflatex sudokube.tex && pdflatex sudokube.tex      (needs a TeX distribution, or paste into Overleaf)
+% Numbers in Section 8 come from scripts/live/paper_experiments.py (seed 2027, 150 puzzles) and scripts/viz/build.py.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\theoremstyle{plain}
+\newtheorem{lemma}{Lemma}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\cell}{\mathcal{Q}}
+\newcommand{\units}{\mathcal{U}}
+\newcommand{\cand}{C}
+\newcommand{\supp}{\operatorname{supp}}
+\newcommand{\place}{\operatorname{place}}
+\newcommand{\Sol}{\operatorname{Sol}}
+\newcommand{\Ox}{\mathcal{O}}
+
+\title{Sudokube: Constraint Propagation on a Binary Candidate Tensor\\for Sudoku with Arbitrary Box Shape}
+\author{Ayoub Marrakchi}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We describe and analyse \emph{Sudokube}, a Sudoku solver that keeps the set of still-possible
+values of every cell as a binary tensor $\cand\in\{0,1\}^{N\times N\times N}$ and shrinks it with three
+elimination rules (hidden single, naked single and pointing) applied until nothing changes.
+We prove that the rules never remove a value that belongs to a solution, that the fixed point they reach
+does not depend on the order in which rules are applied, that propagation terminates after at most
+$N^3-N^2$ effective steps, and that a depth-first search over the cell with the fewest candidates makes the
+procedure complete. We show that the tensor is exactly the live part of the exact-cover matrix used by Knuth's Algorithm~X,
+so that two of the three rules coincide with forced selections of Algorithm~X while the third (pointing) has no counterpart there.
+An incremental implementation with $4N^2$ counters and a work queue removes every candidate at most once.
+Measured on the number of digits written into the grid, Sudokube writes about half as many digits as Algorithm~X on
+Arto Inkala's puzzle ($865$ against $1783$); an ablation shows that the pointing rule alone accounts for this difference.
+On $150$ random minimal puzzles the advantage is small and not statistically significant, and Algorithm~X is faster in
+wall-clock time on typical puzzles. We state these limits as part of the result.
+\end{abstract}
+
+\section{Introduction}
+
+A Sudoku of size $N=wh$ is a partial filling of an $N\times N$ grid by the values $1,\dots,N$ in which every row, column and
+$w\times h$ box must contain each value once. Finding a solution is NP-complete in general \cite{yato2003}, but practical
+solvers either propagate constraints \cite{simonis2005,crook2009} or search an exact-cover formulation with dancing links
+\cite{knuth2000}.
+
+This work continues \emph{Sudoku-Resolver} \cite{marrakchi2019}, a 2019 JavaScript program for $9\times 9$ grids that removes
+placed values from the candidates of their peers, fills cells with a single candidate and fills cells holding the only candidate
+for a value in their row, column or square. That program has no further rule and no search, so it does not terminate on hard grids.
+Sudokube keeps those two inferences (rules R1 and R2 below), adds the pointing rule R3 and a complete backtracking fallback,
+works for any box shape $w\times h$, and gives them an incremental implementation.
+
+\paragraph{Contributions.}
+(i) A precise formulation of the algorithm as a monotone operator on a candidate tensor (Sections~\ref{sec:prelim}--\ref{sec:rules}).
+(ii) Proofs of soundness, termination, order-independence and completeness (Section~\ref{sec:correct}).
+(iii) The correspondence with exact cover, which locates exactly what R3 adds (Section~\ref{sec:x}).
+(iv) A complexity analysis of the incremental implementation (Section~\ref{sec:impl}).
+(v) An honest empirical comparison, with an ablation and significance tests (Section~\ref{sec:exp}).
+
+\section{Preliminaries}\label{sec:prelim}
+
+Fix box width $w$ and box height $h$, $N=wh$, $[N]=\{0,\dots,N-1\}$. (Values are written $v+1$ to the user.)
+The set of cells is $\cell=[N]^2$. The box of cell $(r,c)$ is
+\[
+ b(r,c)=\Big\lfloor \frac{r}{h}\Big\rfloor\cdot\frac{N}{w}+\Big\lfloor \frac{c}{w}\Big\rfloor .
+\]
+Rows, columns and boxes are the $3N$ \emph{units} $\units$; each has $N$ cells and each cell lies in exactly three units.
+The \emph{peers} of a cell $x$ are $P(x)=\big(\bigcup_{U\ni x}U\big)\setminus\{x\}$.
+A \emph{puzzle} is a partial map $g:\cell\rightharpoonup[N]$ (the givens). Its set of solutions is
+\[
+ \Sol(g)=\{\sigma:\cell\to[N]\ \mid\ \sigma \text{ is a bijection on every unit } U\in\units,\ \sigma\supseteq g\}.
+\]
+Nothing below assumes $w=h$.
+
+\begin{definition}[Candidate tensor]
+A \emph{candidate set} is $\cand\subseteq\cell\times[N]$; equivalently the tensor $\cand[r,c,v]=1$ iff $((r,c),v)\in\cand$.
+For a unit $U$ and a value $v$ let the \emph{support} be $S_U(v)=\lvert\{x\in U:(x,v)\in\cand\}\rvert$,
+and for a cell $x$ let $n_x=\lvert\{v:(x,v)\in\cand\}\rvert$. For $\sigma\in\Sol(g)$ write $\hat\sigma=\{(x,\sigma(x)):x\in\cell\}$.
+$\cand$ is \emph{sound for $g$} if $\hat\sigma\subseteq\cand$ for every $\sigma\in\Sol(g)$.
+\end{definition}
+
+A state is \emph{contradictory} if $n_x=0$ for some cell $x$ or $S_U(v)=0$ for some unit $U$ and value $v$.
+It is \emph{solved} if $n_x=1$ for every cell and it is not contradictory.
+
+\section{The operator and the three rules}\label{sec:rules}
+
+\begin{definition}[place]
+For $(x,v)\in\cand$,
+\[
+ \place_{x,v}(\cand)=\cand\setminus\Big(\{(x,u):u\neq v\}\ \cup\ \{(y,v):y\in P(x)\}\Big).
+\]
+If $(x,v)\notin\cand$ the state is declared contradictory. A \emph{placement is effective} if it removes at least one element.
+\end{definition}
+
+\noindent The three rules, each acting on the current state:
+
+\begin{description}
+ \item[R1 (hidden single).] If $S_U(v)=1$ with witness cell $x$ (the only $x\in U$ with $(x,v)\in\cand$), apply $\place_{x,v}$.
+ \item[R2 (naked single).] If $n_x=1$ with candidate $v$, apply $\place_{x,v}$.
+ \item[R3 (pointing).] For a box $B$ and value $v$ let $\supp_B(v)=\{x\in B:(x,v)\in\cand\}$. If $\lvert\supp_B(v)\rvert\ge 2$ and
+ $\supp_B(v)\subseteq L$ for a row or a column $L$, remove $\{(y,v):y\in L\setminus B\}$.
+\end{description}
+
+A \emph{rule step} is \emph{effective} if it removes at least one element. The initial state is $\cand_0=\cell\times[N]$ followed by
+$\place_{x,g(x)}$ for every given $x$ (two contradictory givens make the state contradictory). The \emph{propagation loop} applies effective
+rule steps until none exists or the state is contradictory. The reference implementation applies R1, R2, R3 in this order in
+passes, every placement taking effect immediately.
+
+\section{Correctness}\label{sec:correct}
+
+\begin{lemma}[Soundness of the rules]\label{lem:sound}
+Let $\cand$ be sound for $g$. (a) If $\sigma(x)=v$ for all $\sigma\in\Sol(g)$ then $\place_{x,v}(\cand)$ is sound. (b) Every R1 step, R2 step and
+R3 step maps a sound state to a sound state.
+\end{lemma}
+\begin{proof}
+(a) Let $\sigma\in\Sol(g)$. $(x,v)=(x,\sigma(x))$ is kept. Pairs $(x,u)$ with $u\ne v$ are not in $\hat\sigma$. For $y\in P(x)$ the cells $x,y$
+share a unit on which $\sigma$ is injective, so $\sigma(y)\neq v$ and $(y,v)\notin\hat\sigma$. Hence $\hat\sigma$ survives.
+
+(b) \emph{R1.} Let $\sigma\in\Sol(g)$. As $\sigma$ is a bijection on $U$ there is $y\in U$ with $\sigma(y)=v$; $(y,v)\in\hat\sigma\subseteq\cand$, so $y=x$.
+Thus $\sigma(x)=v$ for all $\sigma$ and (a) applies. \emph{R2.} $(x,\sigma(x))\in\cand$ and $x$ has only the candidate $v$, so $\sigma(x)=v$; apply (a).
+\emph{R3.} Let $\sigma\in\Sol(g)$. $\sigma$ places $v$ at exactly one $y\in B$; $(y,v)\in\cand$ so $y\in\supp_B(v)\subseteq L$. The line $L$ is a unit and
+contains $v$ once under $\sigma$, namely at $y\in B$. So $\sigma(z)\neq v$ for $z\in L\setminus B$, and no pair of $\hat\sigma$ is removed.
+\end{proof}
+
+\begin{corollary}[Soundness of propagation]\label{cor:sound}
+Every state reached by the propagation loop is sound for $g$. If a reached state is contradictory then $\Sol(g)=\varnothing$.
+\end{corollary}
+\begin{proof}
+$\cell\times[N]$ is sound, and the givens satisfy the premise of Lemma~\ref{lem:sound}(a) by definition of $\Sol(g)$; induct on steps.
+If $\Sol(g)\ni\sigma$ then $n_x\ge1$ because $(x,\sigma(x))\in\cand$, and $S_U(v)\ge 1$ because $\sigma$ places $v$ in $U$.
+\end{proof}
+
+\begin{theorem}[Termination]\label{thm:term}
+The loop performs at most $N^3-N^2$ effective rule steps. The pass-based loop therefore runs at most $N^3-N^2+1$ passes.
+\end{theorem}
+\begin{proof}
+Rules only remove elements. $\lvert\cand_0\rvert=N^3$. A non-contradictory state has $n_x\ge1$ for all cells, hence $\lvert\cand\rvert\ge N^2$. Each effective step removes at least one
+element, and the last pass is the one that changes nothing.
+\end{proof}
+
+\begin{theorem}[Order independence]\label{thm:confluence}
+Fix a puzzle $g$ whose initial state is not contradictory. If some maximal run of effective rule steps (in any order, any choice of instance)
+ends in a non-contradictory fixed point $D$, then every maximal run ends in $D$. Otherwise every maximal run ends in a contradictory state.
+\end{theorem}
+\begin{proof}
+Let $D$ be a non-contradictory fixed point (no effective step applies) reached by some run, and let $A_0\supseteq A_1\supseteq\cdots$ be any other run
+from the same initial state; clearly $D\subseteq A_0$. We show: if $D\subseteq A_{t-1}$ then $D\subseteq A_t$. Let $\rho=A_{t-1}\setminus A_t$ be the removed set.
+
+\emph{R2 at $x$ with candidate $v$.} In $D\subseteq A_{t-1}$ cell $x$ has at most the candidate $v$, and at least one since $D$ is not contradictory;
+so $n_x(D)=1$ with candidate $v$. $D$ is a fixed point, so $\place_{x,v}(D)=D$, which says $D$ is disjoint from everything $\place_{x,v}$ removes, and $\rho$ is contained in that.
+
+\emph{R1 on $(U,v)$ with witness $x$.} $S_U(v;D)\le S_U(v;A_{t-1})=1$ and $\ge1$, with the same witness $x$; as above $\place_{x,v}(D)=D$ and $D\cap\rho=\varnothing$.
+
+\emph{R3 on $(B,v)$ with line $L$.} $\supp_B(v;D)\subseteq\supp_B(v;A_{t-1})\subseteq L$ and it is nonempty. If it has at least two cells, R3 applies to $D$ and, $D$ being a fixed point, $D$ is disjoint from
+$(L\setminus B)\times\{v\}\supseteq\rho$. If it is a single cell $x$ then $S_B(v;D)=1$, R1 applies with witness $x$, and $\place_{x,v}(D)=D$; since $x\in L$, $L\setminus B\subseteq L\setminus\{x\}\subseteq P(x)$, so again $D\cap\rho=\varnothing$.
+
+Hence $D\subseteq A_t$ for all $t$. If $A$ ends in a contradictory state, then $D$, being a subset of it, has a cell without candidate or a zero support, contradicting the choice of $D$.
+So $A$ ends at a non-contradictory fixed point $D'$ with $D\subseteq D'$; exchanging the roles gives $D'\subseteq D$. The second statement follows because every run ends (Theorem~\ref{thm:term}) either way.
+\end{proof}
+
+\begin{remark}
+Theorem~\ref{thm:confluence} is what allows two very different implementations, the pass-based numpy solver and the queue-based bitmask solver, to be required to agree on the first fixed point; they do on every puzzle tested (Section~\ref{sec:exp}).
+\end{remark}
+
+\begin{proposition}[R3 is not implied by R1 and R2]\label{prop:r3}
+There are sound states that are fixed points of R1 and R2 on which R3 is effective.
+\end{proposition}
+\begin{proof}
+Take a box $B$ and value $v$ whose support in $B$ is two cells of one row $L$, with $v$ also possible in other cells of $L$ outside $B$, and with every cell having at least two candidates and every support at least two. R1 and R2 do not apply, R3 removes $v$ from $L\setminus B$.
+(This is the hand-built case in the test suite.)
+\end{proof}
+
+\paragraph{Fallback search.} If the loop stops on a state that is neither solved nor contradictory, pick the unsolved cell $x$ with fewest candidates (ties: lowest row, then column).
+For each candidate $u$ of $x$ in increasing order: copy the state, apply $\place_{x,u}$, run the loop; on contradiction discard the copy and try the next candidate, and when the candidates are exhausted
+backtrack one level. We record \emph{guesses} (placements tried), \emph{backtracks} (guesses undone by a contradiction) and the maximal nesting depth.
+
+\begin{theorem}[Correctness and completeness]\label{thm:search}
+The procedure returns a grid iff $\Sol(g)\neq\varnothing$, and every returned grid is in $\Sol(g)$.
+\end{theorem}
+\begin{proof}
+\emph{Validity.} A returned state is solved: all $n_x=1$ at a fixed point. Since R2 is ineffective at every cell, $\place_{x,v_x}$ removes nothing, so no peer of $x$ has candidate $v_x$ and
+the values of peers differ. Each unit holds $N$ cells with pairwise different values in $[N]$, hence a bijection; the givens were placed first. So the grid lies in $\Sol(g)$.
+
+\emph{Completeness.} Induct on the number of unsolved cells. Let $\cand$ be a non-contradictory propagated state, sound for some $g'\supseteq g$ with $\Sol(g')\neq\varnothing$. Take $\sigma\in\Sol(g')$ and the branching cell $x$.
+By soundness $\sigma(x)$ is a candidate of $x$. The child with guess $u=\sigma(x)$ is sound for $g'\cup\{x\mapsto u\}$ whose solution set contains $\sigma$, so by Corollary~\ref{cor:sound} its propagation is not contradictory, and it has one more solved cell.
+By induction it yields a solution (and earlier children either yield one or fail). The depth is at most $N^2$ so the search is finite. Conversely if $\Sol(g)=\varnothing$ no solved state can be returned by validity.
+\end{proof}
+
+\section{Relation to exact cover and Algorithm X}\label{sec:x}
+
+Let $M$ be the 0/1 matrix with one row for each $(x,v)\in\cell\times[N]$ and $4N^2$ columns: $\kappa_x$ (``cell $x$ is filled'', $N^2$ columns) and
+$\kappa_{U,v}$ (``unit $U$ contains $v$'', $3N^2$ columns). The row $(x,v)$ has a one in $\kappa_x$ and in $\kappa_{U,v}$ for the three units $U\ni x$.
+Exact covers of $M$ are exactly the solutions \cite{knuth2000}. Let $\mathrm{live}(\cand)$ be the set of rows still present.
+
+\begin{proposition}\label{prop:cover}
+Reading $\cand$ as the set of live rows: (a) the size of column $\kappa_x$ is $n_x$ and the size of $\kappa_{U,v}$ is $S_U(v)$;
+(b) selecting row $(x,v)$ and covering its four columns removes exactly the rows removed by $\place_{x,v}$;
+(c) R2 is the selection of a column $\kappa_x$ of size one, R1 the selection of a column $\kappa_{U,v}$ of size one, and a contradictory state is a column of size zero.
+\end{proposition}
+\begin{proof}
+(a) is the definition. (b) Covering $\kappa_x$ removes rows $(x,u)$; covering $\kappa_{U,v}$ for the three units $U\ni x$ removes rows $(y,v)$, $y\in U$; the union of these $y$ is $P(x)\cup\{x\}$. (c) follows from (a) and (b).
+\end{proof}
+
+So the state Sudokube manipulates \emph{is} the reduced matrix of Algorithm~X, and R1, R2 are its forced moves (Algorithm~X selects a column of minimum size, and a size-one column is such a column).
+By Theorem~\ref{thm:confluence}, the closure of R1 and R2 does not depend on the order in which these forced moves are taken. Two differences remain:
+\begin{enumerate}
+ \item \textbf{R3 has no counterpart.} Pointing deletes rows $(y,v)$, $y\in L\setminus B$, without selecting any row. It is an inference about the interaction of a box column set and a line column set, not a size-one column,
+ and Algorithm~X never performs it.
+ \item \textbf{Branching.} Algorithm~X branches on a minimum-size column of any of the four kinds; Sudokube branches only on cell columns $\kappa_x$.
+\end{enumerate}
+This is the structural reason to expect Sudokube to need fewer steps than Algorithm~X on puzzles where pointing fires, and about as many where it does not. Section~\ref{sec:exp} tests exactly this.
+
+\section{Incremental implementation and complexity}\label{sec:impl}
+
+The reference solver \texttt{tensor\_naive} stores $\cand$ as a numpy boolean array and recomputes supports at every check: a pass costs $\Theta(N^3)$ (there are $3N^2$ unit--value pairs, $N^2$ cells and $N^2$ box--value pairs, each scanning $O(N)$ cells), and by Theorem~\ref{thm:term} at most $N^3-N^2+1$ passes occur, i.e.\ $\Ox(N^6)$ in the worst case.
+
+The solver \texttt{tensor\_incr} stores a bitmask per cell, the $N^2$ counters $n_x$ and the $3N^2$ counters $S_U(v)$ (the $4N^2$ counters of the spec), and a FIFO work queue holding three kinds of event: a cell counter reaching $1$ (R2), a support counter reaching $1$ (R1), and a $(B,v)$ pair whose support changed (R3, queued at most once while pending, and only if the box support is still $\ge2$).
+
+\begin{proposition}[Cost of the incremental solver]\label{prop:cost}
+(a) Each element of $\cand$ is removed at most once, at $\Ox(1)$ cost (four counter updates and at most four queue pushes), hence $\Ox(N^3)$ in total.
+(b) At most $4N^2$ R1/R2 events are pushed (each counter is non-increasing and passes through $1$ once). Processing one costs $\Ox(N)$ (finding the witness cell, or applying $\place$ to at most $3N$ peers), so R1 and R2 cost $\Ox(N^3)$ in total.
+(c) R3: every removal inside a box enqueues at most one check and a check scans the $N$ cells of the box, so the reference implementation costs $\Ox(N^4)$ in the worst case. If one keeps, for every box and value, a counter per box-row and per box-column and marks a pair $(B,v,L)$ as done after its first effective application (it stays applicable, since supports only shrink), a check is $\Ox(1)$ and there are at most $2N^2$ effective applications of cost $\Ox(N)$, giving $\Ox(N^3)$ overall.
+\end{proposition}
+\begin{proof}
+(a) and (b) are counted directly from the data structure. (c) Each removal triggers at most one check, there are at most $N^3$ removals, each scan is $\Ox(N)$. With line counters the test ``all remaining candidates of $v$ in $B$ lie on one line $L$ and there are at least two'' is read from the counters, and an application removes at most $N-w$ (or $N-h$) elements, each already paid for in (a); a pair $(B,v)$ is applied at most once per line family.
+\end{proof}
+
+\begin{remark}
+The $\Ox(N^3)$ bound stated in the project specification therefore holds for rules R1 and R2 and for R3 only with the line counters of (c); the shipped implementation rescans the box. In our measurements this costs little (see Section~\ref{sec:exp}), but the distinction matters for the claim.
+\end{remark}
+
+\section{Optional rules R4--R6}\label{sec:adv}
+
+The solvers \texttt{tensor\_naive\_adv} and \texttt{tensor\_incr\_adv} add three further inferences after each R1--R3 fixed point, repeated until nothing changes.
+Each is sound in the sense of Lemma~\ref{lem:sound}.
+
+\begin{description}
+ \item[R4 (naked subset, $k\in\{2,3,4\}$).] If $k$ cells of a unit $U$ have candidates whose union has exactly $k$ values $W$, remove $W$ from every other cell of $U$.
+ \emph{Soundness:} under any solution these $k$ cells hold $k$ distinct values taken from $W$, hence all of $W$.
+ \item[R5 (hidden subset, $k\in\{2,3,4\}$).] If $k$ values of a unit $U$ are possible only in the same $k$ cells $K$, remove every other value from the cells of $K$.
+ \emph{Soundness:} each of the $k$ values sits, under a solution, in a cell of $K$, and they sit in distinct cells, so they occupy all of $K$.
+ \item[R6 (X-wing).] If a value $v$ is possible in two rows $r_1,r_2$ only in the same two columns $c_1,c_2$, remove $v$ from $c_1,c_2$ outside $r_1,r_2$ (and symmetrically for columns).
+ \emph{Soundness:} the $v$ of $r_1$ and the $v$ of $r_2$ lie in different columns among $\{c_1,c_2\}$, so both columns already have their $v$.
+\end{description}
+
+\noindent They are opt-in because they change the fixed point and hence the ``solved by propagation'' metric. The two advanced solvers are tested to reach the same fixed point as each other, never to be weaker than R1--R3, and never to remove the value of the solution a puzzle was cut from.
+
+\section{Search statistics}\label{sec:stats}
+
+The solver reports \emph{guesses}, \emph{backtracks}, maximal \emph{depth} and whether the puzzle was \emph{solved by propagation alone} (zero guesses), the headline metric: the share of puzzles that
+R1--R3 solve without any choice.
+
+\section{Experiments}\label{sec:exp}
+
+\paragraph{Metric.} To compare algorithms with different internals we count what they write into the grid. A \emph{step} is a change to one cell of the displayed grid: a digit written (for Algorithm~X, a row selected; for Sudokube, a cell
+reduced to one candidate; for plain backtracking, a digit tried) or a cell cleared again (\emph{taken back}). The first count $W$ is ``numbers written'', the second $T$ ``taken back''; the grid is solved when $W-T$ equals the number of empty cells.
+Step counts are recorded from the solver code itself (\texttt{scripts/viz/traces.py}) and are deterministic.
+
+\paragraph{Baselines.} \emph{Backtracking}: first empty cell in row-major order, values $1,\dots,9$ in order. \emph{Algorithm X}: the dancing-links solver in the repository, minimum-size column first. \emph{Sudokube}: \texttt{tensor\_incr}.
+All three are written in Python and run on the same machine.
+
+\subsection{Four puzzles}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Puzzle (givens) & Backtracking & Algorithm X & Sudokube \\
+\midrule
+Easy, API (61)   & 20 / 0 & 20 / 0 & 20 / 0 \\
+Medium, API (41) & 89 / 49 & 40 / 0 & 40 / 0 \\
+Hard, API (21)   & 662 / 602 & 60 / 0 & 60 / 0 \\
+Inkala (21)      & 49\,558 / 49\,498 & 1\,783 / 1\,723 & \textbf{865 / 805} \\
+\bottomrule
+\end{tabular}
+\caption{Numbers written $W$ / taken back $T$. The three API puzzles are real puzzles from API Ninjas; the hard one has more than one solution, so no guess is ever proven wrong.}
+\label{tab:five}
+\end{table}
+
+On the API puzzles Algorithm~X and Sudokube behave identically. On Inkala's puzzle (a single solution, 21 givens) Sudokube writes $865$ digits against $1783$ and takes back $805$ against $1723$: a factor of $2.06$ on digits written and $2.14$ on digits taken back.
+
+\subsection{Ablation: is it the pointing rule?}
+
+Disabling R3 in the same solver (leaving only R1 and R2) gives $W/T=1777/1717$ on Inkala, within $0.4\%$ of Algorithm~X ($1783/1723$). Given the structure of Section~\ref{sec:x}, this is what one expects: without R3 the propagation equals that of Algorithm~X and
+only the branching rule differs. The advantage on Inkala's puzzle is therefore attributable to R3.
+
+\subsection{150 random minimal puzzles}
+
+To see whether the Inkala result generalises we generated $150$ random $9\times9$ puzzles with a unique solution that are \emph{minimal} (removing any given would break uniqueness; mean $24.3$ givens), with a fixed seed.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & Algorithm X & Sudokube & Sudokube, no R3 \\
+\midrule
+$W$ mean / median / max & 68.6 / 58 / 328 & 66.1 / 57 / 289 & 69.9 / 58 / 349 \\
+$T$ mean                  & 12.0 & 9.4 & 13.3 \\
+$W$ total                 & 10\,296 & 9\,912 & 10\,486 \\
+\bottomrule
+\end{tabular}
+\caption{Steps on $150$ minimal unique $9\times9$ puzzles. Plain backtracking needs a mean of $82\,483$ and a median of $23\,264$ digits (149 of 150 puzzles within five million steps).}
+\label{tab:random}
+\end{table}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Comparison (fewer $W$) & wins & ties & losses & sign test $p$ \\
+\midrule
+Sudokube vs.\ Algorithm X, all 150      & 31 & 96 & 23 & 0.34 \\
+Sudokube vs.\ Algorithm X, 54 puzzles where X backtracks & 31 & 3 & 20 & 0.16 \\
+Sudokube vs.\ Sudokube without R3, all 150 & 30 & 106 & 14 & 0.023 \\
+\bottomrule
+\end{tabular}
+\caption{Paired comparison of $W$ (two-sided exact sign test, ties dropped). The best case for Sudokube is $56$ against $118$ digits, the worst $93$ against $56$.}
+\label{tab:sign}
+\end{table}
+
+Across random minimal puzzles Sudokube writes $3.7\%$ fewer digits in total than Algorithm~X; the difference is not statistically significant ($p=0.34$) and it goes the wrong way on $23$ puzzles. R3 does help Sudokube against its own
+ablation ($p=0.023$). The picture is consistent with Section~\ref{sec:x}: pointing helps when it fires and the effect is large on rare, hard instances such as Inkala's.
+
+\subsection{Wall-clock time}
+
+Fewer steps is not less time: Sudokube does more work per step (counters, queue, three rule families). Median time per puzzle in Python: on the $150$ puzzles, \texttt{tensor\_incr} $0.66$~ms, Algorithm~X $0.39$~ms, \texttt{tensor\_naive} $6.3$~ms;
+on Inkala's puzzle, \texttt{tensor\_incr} $4.3$~ms against $8.9$~ms for Algorithm~X. So Algorithm~X is faster on typical puzzles and Sudokube on the one that needs the most search.
+
+\subsection{Propagation alone}
+
+On the $10+10+10$ API puzzles, rules R1--R3 solve $10/10$ easy, $5/10$ medium and $0/10$ hard puzzles with no guess; the hard ones have several solutions so no deduction can finish them. On the $60$ minimal puzzles of a separate run, $45/60$ are solved by R1--R3, $47/60$ with R4--R6.
+
+\subsection{Threats to validity}
+
+(i) The headline result rests on \emph{one} puzzle; on random puzzles the difference is small. A conclusion about hard puzzles in general needs a larger corpus of verified hard puzzles. (ii) Step counts are a proxy and the three algorithms count steps differently (a Sudokube step is a cell becoming determined, an Algorithm~X step is a row selection); both write one cell per step in the displayed grid, but the counts are not a measure of CPU work.
+(iii) Random minimal puzzles are not human-hard puzzles. (iv) Timings are Python timings of one implementation each, measured on one machine. (v) The API's puzzles are often non-unique, which makes them unsuitable for judging deduction.
+
+\section{Conclusion and future work}
+
+Sudokube is a sound, complete and order-independent propagation scheme on a candidate tensor that coincides with the reduced exact-cover matrix, plus one rule (pointing) that exact-cover search lacks.
+On Inkala's puzzle that rule halves the number of digits written compared with Algorithm~X, while on random puzzles the two are close and Algorithm~X is faster. Natural next steps: the converse of R3 (claiming), the line counters of Proposition~\ref{prop:cost}(c)
+to obtain the $\Ox(N^3)$ bound in the implementation, and a corpus of verified hard puzzles to measure how often the pointing advantage materialises.
+
+\begin{thebibliography}{9}
+\bibitem{knuth2000} D.~E.~Knuth. Dancing links. In \emph{Millennial Perspectives in Computer Science}, pp.~187--214. Palgrave, 2000.
+\bibitem{yato2003} T.~Yato and T.~Seta. Complexity and completeness of finding another solution and its application to puzzles. \emph{IEICE Trans.\ Fundamentals}, E86-A(5):1052--1060, 2003.
+\bibitem{simonis2005} H.~Simonis. Sudoku as a constraint problem. In \emph{Modelling and Reformulating Constraint Satisfaction Problems (CP workshop)}, 2005.
+\bibitem{crook2009} J.~F.~Crook. A pencil-and-paper algorithm for solving Sudoku puzzles. \emph{Notices of the AMS}, 56(4):460--468, 2009.
+\bibitem{marrakchi2019} A.~Marrakchi. Sudoku-Resolver. \url{https://github.com/MarrakchiAyoub/Sudoku-Resolver}, 2019.
+\end{thebibliography}
+
+\end{document}
