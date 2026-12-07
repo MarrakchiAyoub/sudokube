@@ -87,6 +87,10 @@ A failed or contradictory solve is still recorded, with `solved: false` and an `
 
 `docs/sudoku-race.html` (open it in any browser, no server needed) replays, side by side, the numbers that plain backtracking, Algorithm X, Norvig's solver and Sudokube write into the same grid, including guesses that are taken back. The steps are recorded from the real solver code by `scripts/viz/traces.py`; rebuild the page with `.venv/bin/python scripts/viz/build.py`.
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24941756.svg)](https://doi.org/10.5281/zenodo.24941756)
+
+Cite this work: Ayoub Marrakchi, *Sudokube*, v0.1.0, https://doi.org/10.5281/zenodo.24941756 (see `CITATION.cff`).
+
 ## Paper
 
 The paper is in this repository (`docs/paper/sudokube.tex`, built PDF `docs/paper/sudokube.pdf`) and cites the code at https://github.com/MarrakchiAyoub/sudokube. It compares Sudokube with backtracking, Algorithm X and Norvig's solver.

@@ -11,6 +11,7 @@ authors:
     given-names: Ayoub
     email: marrakchi.ayoub@gmail.com
 version: 0.1.0
+doi: 10.5281/zenodo.24941756
 date-released: "2026-12-07"
 license: MIT
 repository-code: "https://github.com/MarrakchiAyoub/sudokube"
