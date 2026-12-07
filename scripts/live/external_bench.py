@@ -1,0 +1,142 @@
+"""Benchmark on published hard-puzzle sets and against compiled solvers (JSolve, tdoku's basic solver).
+
+Inputs are downloaded files (not committed): the tdoku repository's data.zip puzzle sets. Point EXT at the
+directory holding them and at the compiled harness (see docs/benchmark-external.md for how it was built).
+Puzzle files are treated as untrusted data: only lines that are exactly 81 chars of [0-9.] are used.
+
+Run: EXT=/path/to/ext .venv/bin/python scripts/live/external_bench.py
+"""
+import os, random, re, statistics as st, subprocess, sys, time
+from multiprocessing import Pool
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path[:0] = [str(ROOT / "scripts/viz"), str(HERE), str(ROOT / "tests")]
+import traces, norvig_ref
+from benchmark_full import measure, boot_ci, sign_p, pct, LABEL, ALGOS
+from sudokube.bench.recorder import make_solver, timed_solve
+from sudokube.solvers.base import validate_solution
+
+EXT = Path(os.environ["EXT"])
+DATA = EXT / "tdoku/data"
+HARNESS = EXT / "build/harness"
+LINE = re.compile(r"^[0-9.]{81}")
+SETS = {  # name: (file, sample size for step counts, sample size for timing)
+    "top1465 (Magictour)": ("puzzles3_magictour_top1465", 1465, 300),
+    "forum hardest 1106": ("puzzles6_forum_hardest_1106", 375, 300),
+    "forum hardest 1905, SE 11+": ("puzzles5_forum_hardest_1905_11+", 1000, 300),
+    "17-clue (Royle/McGuire)": ("puzzles2_17_clue", 1000, 300),
+}
+
+
+def load(fname):
+    out = []
+    for line in (DATA / fname).read_text(errors="replace").splitlines():
+        m = LINE.match(line.strip())
+        if m:
+            out.append(m.group(0))
+    return out
+
+
+def grid_of(flat):
+    return [[0 if flat[r * 9 + c] == "." or flat[r * 9 + c] == "0" else int(flat[r * 9 + c]) for c in range(9)] for r in range(9)]
+
+
+def job(flat):
+    g = grid_of(flat)
+    m = measure(g)
+    stats = make_solver("tensor_incr").solve(g, 3, 3).stats
+    m["sk_guesses"] = stats.guesses
+    tr, _ = traces.norvig(g)
+    m["nv_guesses"] = tr.nodes - 1
+    return m
+
+
+def cpp(which, flats, reps):
+    out = subprocess.run([str(HARNESS), which, str(reps)], input="\n".join(flats) + "\n", capture_output=True, text=True, check=True).stdout
+    rows = [l.split(",") for l in out.splitlines()]
+    assert len(rows) == len(flats)
+    ok = [r for r in rows if float(r[1]) >= 0]  # the harness gives each puzzle 2 s; -1 = cut off
+    for f, r in zip(flats, rows):  # validate: every returned grid solves the puzzle
+        if float(r[1]) >= 0:
+            assert validate_solution(grid_of(r[4]), 3, 3, grid_of(f)), (which, f)
+    return [float(r[1]) / 1e3 for r in ok], [int(r[2]) for r in ok], len(rows) - len(ok)  # microseconds, guesses, cut off
+
+
+def py_time(name, flats, reps=3):
+    gs = [grid_of(f) for f in flats]
+    if name == "norvig_ref":
+        def one(f):
+            t = time.perf_counter_ns(); assert norvig_ref.solve(f.replace(".", "0")); return time.perf_counter_ns() - t
+        return [st.median(one(f) for _ in range(reps)) / 1e3 for f in flats]
+    s = make_solver(name)
+    return [st.median(timed_solve(s, g, 3, 3).elapsed_ns for _ in range(reps)) / 1e3 for g in gs]
+
+
+def block(name, rows):
+    L = [f"**{name}** ({len(rows)} puzzles)", "", "| Algorithm | W mean | W median | W p90 | W max | W total |", "|---|---:|---:|---:|---:|---:|"]
+    for a in ALGOS:
+        w = [r[a][0] for r in rows]
+        L.append(f"| {LABEL[a]} | {st.fmean(w):.1f} | {st.median(w):g} | {pct(w, .9)} | {max(w)} | {sum(w):,} |")
+    L += ["", "| Sudokube vs | wins | ties | losses | sign-test p | mean W diff (95% bootstrap CI) | total W ratio other/Sudokube |", "|---|---:|---:|---:|---:|---|---:|"]
+    rng = random.Random(1)
+    for a in ("dlx", "nv", "sk_noR3"):
+        d = [r["sk"][0] - r[a][0] for r in rows]
+        w = sum(1 for x in d if x < 0); l = sum(1 for x in d if x > 0); lo, hi = boot_ci(d, rng)
+        L.append(f"| {LABEL[a]} | {w} | {len(d) - w - l} | {l} | {sign_p(w, w + l):.3g} | {st.fmean(d):+.1f} ({lo:+.1f}, {hi:+.1f}) | {sum(r[a][0] for r in rows) / sum(r['sk'][0] for r in rows):.3f} |")
+    return "\n".join(L) + "\n"
+
+
+REPRO = '''
+## How to reproduce
+
+```bash
+git clone --depth 1 https://github.com/t-dillon/tdoku.git ext/tdoku && (cd ext/tdoku && unzip data.zip)   # solvers + puzzle sets (third-party, not committed)
+mkdir ext/build && cd ext/build
+clang -O2 -c ../tdoku/other/jsolve/JSolve.c -o jsolve.o
+clang++ -O2 -std=c++14 -c ../tdoku/src/solver_basic.cc -o basic.o
+clang++ -O2 -std=c++14 ../../scripts/live/external/harness.cc jsolve.o basic.o -o harness
+cd ../.. && EXT=$PWD/ext .venv/bin/python scripts/live/external_bench.py
+```
+
+The harness gives each puzzle 2 seconds; puzzles cut off are excluded from the timing columns and counted. tdoku's data and JSolve are under their own licenses; nothing from them is committed here.
+'''
+
+
+def main():
+    rng = random.Random(2026)
+    md = ["# External benchmark: published hard puzzle sets and compiled solvers", "",
+          "Generated by `scripts/live/external_bench.py`. Puzzle sets come from the data of the tdoku repository (github.com/t-dillon/tdoku): top1465 (Magictour), the forum \"hardest\" lists, and the 17-clue grids. "
+          "W = numbers written (see paper). Python solvers: pure Python, one core. Compiled solvers: JSolve 1.2 (J. Linhart) and tdoku's `TdokuSolverBasic` built with `clang -O2` for arm64 (tdoku's SIMD solvers are x86-only and were **not** run).", ""]
+    timing_md = ["## Wall-clock time (microseconds per puzzle; median / mean / worst over the timing sample)", "",
+                 "| Puzzle set | Norvig (Python) | Algorithm X (Python) | Sudokube (Python) | tdoku basic (C++) | JSolve (C) |", "|---|---|---|---|---|---|"]
+    guess_md = ["## Search effort: guesses per puzzle (mean / median / max)", "",
+                "A guess = one value tried at a branching cell. Solver-independent, so it can be compared with the compiled solvers.", "",
+                "| Puzzle set | Norvig | Sudokube | tdoku basic | JSolve |", "|---|---:|---:|---:|---:|"]
+    body = []
+    for name, (fname, n_steps, n_time) in SETS.items():
+        allp = load(fname)
+        pick = allp if len(allp) <= n_steps else rng.sample(allp, n_steps)
+        print(name, len(allp), "->", len(pick), flush=True)
+        with Pool(10) as pool:
+            rows = pool.map(job, pick, chunksize=4)
+        body += [f"## {name}: digits written", "", f"{len(pick)} puzzles" + ("" if len(pick) == len(allp) else f" sampled at random (seed 2026) from {len(allp):,}") + ".", "", block(name, rows)]
+        tp = pick[:n_time]
+        cells = []
+        for s in ("norvig_ref", "dlx", "tensor_incr"):
+            t = py_time(s, tp); cells.append(f"{st.median(t):.0f} / {st.fmean(t):.0f} / {max(t):.0f}")
+        tb, _, cb = cpp("tdoku_basic", tp, 3); tj, _, _ = cpp("jsolve", tp, 50)
+        for t, cut in ((tb, cb), (tj, 0)):
+            cells.append(f"{st.median(t):.1f} / {st.fmean(t):.1f} / {max(t):.0f}" + (f" ({cut} cut off)" if cut else ""))
+        timing_md.append(f"| {name} | " + " | ".join(cells) + " |")
+        _, gjall, _ = cpp("jsolve", pick, 1); _, gball, cball = cpp("tdoku_basic", pick, 1)
+        f = lambda xs: f"{st.fmean(xs):.1f} / {st.median(xs):g} / {max(xs)}"
+        guess_md.append(f"| {name} | {f([r['nv_guesses'] for r in rows])} | {f([r['sk_guesses'] for r in rows])} | {f(gball)}{f' ({cball} of {len(pick)} cut off at 2 s)' if cball else ''} | {f(gjall)} |")
+    md += timing_md + [""] + guess_md + [""] + body
+    (ROOT / "docs/benchmark-external.md").write_text("\n".join(md))
+    print("\n".join(md))
+
+
+if __name__ == "__main__":
+    main()

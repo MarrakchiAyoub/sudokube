@@ -47,7 +47,7 @@ An incremental implementation with $4N^2$ counters and a work queue removes ever
 Measured on the number of digits written into the grid, Sudokube writes about half as many digits as Algorithm~X ($865$ against $1783$) and as Norvig's propagate-and-search solver ($865$ against $1847$) on
 Arto Inkala's puzzle in its published orientation; an ablation shows that the pointing rule alone accounts for this difference. That ratio is, however, a favourable orientation: over $2000$ random relabelings of Inkala's puzzle the median ratio is $1.58$ against Algorithm~X and $1.72$ against Norvig, and Sudokube writes fewer digits on $95\%$ and $96\%$ of them.
 On $3000$ random minimal puzzles Sudokube writes $8.4\%$ fewer digits than Algorithm~X and $10.5\%$ fewer than Norvig's solver (both $p<10^{-26}$), and $23\%$--$28\%$ fewer on puzzles that are hard for the baselines; Algorithm~X remains faster in
-wall-clock time on typical puzzles. The code is at \url{https://github.com/MarrakchiAyoub/sudokube}. We state these limits as part of the result.
+wall-clock time on typical puzzles. On published hard sets (top1465, two forum ``hardest'' lists, 17-clue grids) Sudokube writes $1.06$--$1.66$ times fewer digits than Algorithm~X and $1.2$--$1.8$ times fewer than Norvig's solver, but a compiled solver (JSolve) needs far fewer guesses than all of them, and on the two hardest lists Sudokube guesses more often than Norvig's solver; the advantage is over general-purpose baselines, not over the state of the art. The code is at \url{https://github.com/MarrakchiAyoub/sudokube}. We state these limits as part of the result.
 \end{abstract}
 
 \section{Introduction}
@@ -344,6 +344,32 @@ The results above rest on one orientation of one puzzle and on $150$ random puzz
 \paragraph{Corpus of 3000 minimal puzzles.} Totals of $W$ (ratio other/Sudokube): Algorithm~X $217\,481$ ($1.084$), Norvig $221\,654$ ($1.105$), Sudokube without R3 $218\,450$ ($1.089$) against $200\,630$. Sudokube wins/ties/losses against Algorithm~X $698/1952/350$ (sign test $p=3\times10^{-27}$; mean paired difference $-5.6$ digits, 95\% bootstrap interval $[-7.0,-4.5]$). The $150$-puzzle experiment above had too little power: its point estimate ($3.7\%$) is smaller than but consistent with this one.
 Two subsets of ``hard'' puzzles, chosen without using Sudokube's own result: (a) the $486$ puzzles on which plain backtracking needs more than $300\,000$ steps, where the ratio against Algorithm~X is $1.14$ (Norvig $1.16$); (b) the $300$ puzzles on which Algorithm~X and Norvig together took back the most digits when run on a \emph{different relabeling} of the same puzzle, where the ratio is $1.23$ against Algorithm~X and $1.28$ against Norvig ($144$ wins, $86$ losses, $p=1.6\times10^{-4}$, and $162$ wins, $67$ losses, $p=3\times10^{-10}$). Selecting and evaluating on the same run would be biased in Sudokube's favour (regression to the mean), which is why subset (b) selects on a separate run.
 
+\subsection{Published hard sets and compiled solvers}\label{sec:external}
+
+We then used puzzle sets from the repository of the \texttt{tdoku} solver \cite{tdoku}: top1465 (all $1465$), the forum list ``hardest 1106'' (all $375$), a random sample of $1000$ puzzles from the forum list ``hardest 1905, SE 11+'' ($48\,766$ puzzles) and $1000$ from the $17$-clue grids ($49\,158$). The files are third-party data; only lines of exactly $81$ characters in $[0\text{-}9.]$ were used. Full tables: \texttt{docs/benchmark-external.md}. We also built two compiled solvers for the same machine: JSolve 1.2 \cite{jsolve} and the portable ``basic'' solver of \texttt{tdoku} (its SIMD solvers need x86 and were \emph{not} run).
+
+\paragraph{Digits written.} Ratio of total $W$ (other/Sudokube), with sign-test $p$ for Sudokube against Algorithm~X:
+top1465 $1.66$ against Algorithm~X, $1.85$ against Norvig ($p=5\times10^{-75}$); hardest~1106 $1.44$ and $1.31$ ($p=3\times10^{-12}$); hardest~1905 SE~11+ $1.06$ and $1.21$ ($p=7\times10^{-16}$); 17-clue $1.39$ and $1.52$ ($p=5\times10^{-39}$). Sudokube without R3 is close to Algorithm~X on top1465 and the 17-clue grids and $17\%$ behind Sudokube on hardest~1106. In every set Sudokube writes fewer digits in total than both baselines, but not on every puzzle (for example $357$ of $1465$ losses against Algorithm~X on top1465).
+
+\paragraph{Guesses.} ``Digits written'' counts propagated digits too, so we also counted guesses (a value tried at a branching cell), which can be compared across implementations:
+
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Mean guesses per puzzle & Norvig & Sudokube & JSolve \\
+\midrule
+top1465 & 27.3 & 24.2 & 8.0 \\
+hardest 1106 & 161.1 & 263.1 & 92.7 \\
+hardest 1905 SE 11+ & 92.0 & 160.6 & 54.0 \\
+17-clue & 4.8 & 2.7 & 0.6 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Sudokube guesses less than Norvig's solver on top1465 and the 17-clue grids, but \emph{more} on the two hardest lists, even though it writes fewer digits there; JSolve, which also uses locked candidates and more elaborate branching, guesses $1.7$ to $3$ times less than the best Python solver in each set. The tdoku basic solver, which has no strong propagation, needs $10^4$--$10^7$ guesses, and for $58$ of $1000$ 17-clue grids it did not finish within $2$ seconds.
+
+\paragraph{Time.} Median Python times per puzzle (Norvig / Algorithm~X / Sudokube, ms): top1465 $4.1/3.5/1.4$; hardest~1106 $10.8/10.4/7.3$; hardest~1905 $6.7/5.9/4.2$; 17-clue $1.0/0.41/0.62$. Sudokube is the fastest of the three Python solvers on the three hard sets and Algorithm~X on the $17$-clue grids. The compiled JSolve needs $4$ to $28$~$\mu$s, three orders of magnitude less, which is mainly the language but also the stronger propagation. We therefore claim no advantage over specialised solvers.
+
 \subsection{Wall-clock time}
 
 Fewer steps is not less time: Sudokube does more work per step (counters, queue, three rule families). Median time per puzzle in Python: on the $150$ puzzles, \texttt{tensor\_incr} $0.56$~ms, Algorithm~X $0.35$~ms, Norvig's dict-style reference $0.99$~ms, \texttt{tensor\_naive} $5.0$~ms;
@@ -355,13 +381,13 @@ On the $10+10+10$ API puzzles, rules R1--R3 solve $10/10$ easy, $5/10$ medium an
 
 \subsection{Threats to validity}
 
-(i) The largest effect rests on one puzzle (and its relabelings); the effect on random and baseline-hard minimal puzzles is smaller ($8$--$28\%$ in total digits) but statistically clear. Our ``hard'' puzzles are hard for backtracking or for the two baselines, not necessarily for humans; published corpora (top1465, Royle's 17-clue grids) and fast external solvers (tdoku, JSolve, SAT) were not tested. (i') Norvig's solver is our re-implementation, validated against a dict-style transcription of his algorithm but not against his original file. (ii) Step counts are a proxy and the algorithms count steps differently (a Sudokube step is a cell becoming determined, an Algorithm~X step is a row selection, a Norvig step is a square reduced to one digit); both write one cell per step in the displayed grid, but the counts are not a measure of CPU work.
-(iii) Random minimal puzzles are not human-hard puzzles. (iv) Timings are Python timings of one implementation each, measured on one machine. (v) The API's puzzles are often non-unique, which makes them unsuitable for judging deduction.
+(i) The largest effect rests on one puzzle (and its relabelings); the effect on random and baseline-hard minimal puzzles is smaller ($8$--$28\%$ in total digits) but statistically clear. Our ``hard'' puzzles are hard for backtracking or for the two baselines, not necessarily for humans; on the published hard sets of Section~\ref{sec:external} the advantage in digits written is clear, but it shrinks or reverses when measured in guesses, and a compiled solver (JSolve) is far ahead of all Python solvers in both guesses and time. (i') Norvig's solver is our re-implementation, validated against a dict-style transcription of his algorithm but not against his original file. (ii) Step counts are a proxy and the algorithms count steps differently (a Sudokube step is a cell becoming determined, an Algorithm~X step is a row selection, a Norvig step is a square reduced to one digit); both write one cell per step in the displayed grid, but the counts are not a measure of CPU work.
+(iii) Random minimal puzzles are not human-hard puzzles; the published sets are, but only samples of two of them were used, and the SIMD solvers of \texttt{tdoku} and a SAT solver were not run. (iv) Timings are Python timings of one implementation each, measured on one machine. (v) The API's puzzles are often non-unique, which makes them unsuitable for judging deduction.
 
 \section{Conclusion and future work}
 
 Sudokube is a sound, complete and order-independent propagation scheme on a candidate tensor that coincides with the reduced exact-cover matrix, plus one rule (pointing) that exact-cover search lacks.
-On Inkala's puzzle that rule reduces the number of digits written by a typical factor of $1.6$--$1.7$ (up to $2.1$ in the published orientation) compared with Algorithm~X and with Norvig's solver, while on random puzzles the advantage is $8$--$10\%$ (about $25\%$ on baseline-hard puzzles) and Algorithm~X is faster in wall-clock time. Natural next steps: the converse of R3 (claiming), the line counters of Proposition~\ref{prop:cost}(c)
+On Inkala's puzzle that rule reduces the number of digits written by a typical factor of $1.6$--$1.7$ (up to $2.1$ in the published orientation) compared with Algorithm~X and with Norvig's solver, while on random puzzles the advantage is $8$--$10\%$ (about $25\%$ on baseline-hard puzzles) and Algorithm~X is faster in wall-clock time. On published hard sets the advantage in digits written holds ($1.06$--$1.85$), but the guess counts show that it comes from the propagation structure rather than from a stronger search, and specialised solvers such as JSolve guess far less. Natural next steps: the converse of R3 (claiming), the line counters of Proposition~\ref{prop:cost}(c)
 to obtain the $\Ox(N^3)$ bound in the implementation, and a corpus of verified hard puzzles to measure how often the pointing advantage materialises.
 
 \begin{thebibliography}{9}
@@ -370,6 +396,8 @@ to obtain the $\Ox(N^3)$ bound in the implementation, and a corpus of verified h
 \bibitem{simonis2005} H.~Simonis. Sudoku as a constraint problem. In \emph{Modelling and Reformulating Constraint Satisfaction Problems (CP workshop)}, 2005.
 \bibitem{crook2009} J.~F.~Crook. A pencil-and-paper algorithm for solving Sudoku puzzles. \emph{Notices of the AMS}, 56(4):460--468, 2009.
 \bibitem{norvig2006} P.~Norvig. Solving every Sudoku puzzle. \url{https://norvig.com/sudoku.html}, 2006.
+\bibitem{tdoku} T.~Dillon. tdoku: a fast Sudoku solver and benchmark suite. \url{https://github.com/t-dillon/tdoku}.
+\bibitem{jsolve} J.~T.~Linhart. JSolve 1.2, 2010 (as distributed with tdoku).
 \bibitem{marrakchi2019} A.~Marrakchi. Sudoku-Resolver. \url{https://github.com/MarrakchiAyoub/Sudoku-Resolver}, 2019.
 \end{thebibliography}
 

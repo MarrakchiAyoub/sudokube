@@ -184,7 +184,7 @@ def main():
     md += ["", "## 4. Validation", "",
            f"* The instrumented Norvig re-implementation used for step counts agrees with the dict-style reference on every one of the {S + P + 1} puzzles above (same solution, same number of search nodes).",
            "* Every trace ends on a valid solution of the puzzle (asserted for all solvers).",
-           f"* Not run here (needs downloads): tdoku/JSolve, a SAT solver, the published top1465/Royle corpora. See the open items in the README.", ""]
+           f"* Published corpora and compiled solvers (JSolve, tdoku) are in `docs/benchmark-external.md`; a SAT solver and tdoku's SIMD solvers were not run.", ""]
     (ROOT / "docs/benchmark.md").write_text("\n".join(md))
     (ROOT / "scratch").mkdir(exist_ok=True)
     (ROOT / "scratch/bench.json").write_text(json.dumps({"sym": sym, "rows": rows, "hard_idx": hard_idx, "timing": tim}))

@@ -82,4 +82,4 @@ Pool: 3000 random minimal unique puzzles (seeded). Two *hard* subsets, both chos
 
 * The instrumented Norvig re-implementation used for step counts agrees with the dict-style reference on every one of the 5001 puzzles above (same solution, same number of search nodes).
 * Every trace ends on a valid solution of the puzzle (asserted for all solvers).
-* Not run here (needs downloads): tdoku/JSolve, a SAT solver, the published top1465/Royle corpora. See the open items in the README.
+* Published corpora and compiled solvers (JSolve, tdoku) are in `docs/benchmark-external.md`; a SAT solver and tdoku's SIMD solvers were not run.
