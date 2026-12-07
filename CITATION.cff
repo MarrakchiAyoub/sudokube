@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software or the accompanying paper, please cite it as below."
+type: software
+title: "Sudokube: Constraint Propagation on a Binary Candidate Tensor for Sudoku with Arbitrary Box Shape"
+abstract: >-
+  A Sudoku solver that keeps the candidates of every cell in a binary tensor and shrinks it with three rules
+  (hidden single, naked single, pointing) run to a fixed point, followed by a fewest-candidates search.
+  Includes the technical report (docs/paper), benchmarks and the code to reproduce them.
+authors:
+  - family-names: Marrakchi
+    given-names: Ayoub
+    email: marrakchi.ayoub@gmail.com
+version: 0.1.0
+date-released: "2026-12-07"
+license: MIT
+repository-code: "https://github.com/MarrakchiAyoub/sudokube"
+keywords:
+  - sudoku
+  - constraint propagation
+  - exact cover
+  - dancing links
+  - benchmark
