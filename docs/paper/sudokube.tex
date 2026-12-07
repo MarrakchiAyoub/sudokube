@@ -45,8 +45,8 @@ procedure complete. We show that the tensor is exactly the live part of the exac
 so that two of the three rules coincide with forced selections of Algorithm~X while the third (pointing) has no counterpart there.
 An incremental implementation with $4N^2$ counters and a work queue removes every candidate at most once.
 Measured on the number of digits written into the grid, Sudokube writes about half as many digits as Algorithm~X ($865$ against $1783$) and as Norvig's propagate-and-search solver ($865$ against $1847$) on
-Arto Inkala's puzzle; an ablation shows that the pointing rule alone accounts for this difference.
-On $150$ random minimal puzzles the advantage over Algorithm~X is small and not statistically significant (over Norvig's solver it is $5.1\%$ and significant), and Algorithm~X is faster in
+Arto Inkala's puzzle in its published orientation; an ablation shows that the pointing rule alone accounts for this difference. That ratio is, however, a favourable orientation: over $2000$ random relabelings of Inkala's puzzle the median ratio is $1.58$ against Algorithm~X and $1.72$ against Norvig, and Sudokube writes fewer digits on $95\%$ and $96\%$ of them.
+On $3000$ random minimal puzzles Sudokube writes $8.4\%$ fewer digits than Algorithm~X and $10.5\%$ fewer than Norvig's solver (both $p<10^{-26}$), and $23\%$--$28\%$ fewer on puzzles that are hard for the baselines; Algorithm~X remains faster in
 wall-clock time on typical puzzles. The code is at \url{https://github.com/MarrakchiAyoub/sudokube}. We state these limits as part of the result.
 \end{abstract}
 
@@ -335,10 +335,19 @@ Sudokube vs.\ Sudokube without R3, all 150 & 30 & 106 & 14 & 0.023 \\
 Across random minimal puzzles Sudokube writes $3.7\%$ fewer digits in total than Algorithm~X; the difference is not statistically significant ($p=0.34$) and it goes the wrong way on $23$ puzzles. Against Norvig's solver the gap is larger: $5.1\%$ fewer digits in total ($9\,912$ against $10\,611$), $42$ wins against $11$ losses, and the sign test is significant ($p=2\times10^{-5}$). Norvig's solver is slightly worse than Algorithm~X ($11$ wins, $39$ losses against it). We did not investigate why. R3 also helps Sudokube against its own
 ablation ($p=0.023$). The picture is consistent with Section~\ref{sec:x}: pointing helps when it fires and the effect is large on rare, hard instances such as Inkala's.
 
+\subsection{Robustness: relabelings and a larger corpus}\label{sec:robust}
+
+The results above rest on one orientation of one puzzle and on $150$ random puzzles, so we tested them further (\texttt{scripts/live/benchmark\_full.py}; full tables in \texttt{docs/benchmark.md}). Norvig's solver was additionally re-implemented in his dict-and-string style; it agrees with the instrumented version on all $5001$ puzzles (same solution, same number of search nodes).
+
+\paragraph{Relabelings of Inkala's puzzle.} A relabeling (digit permutation, row and column permutations inside bands and stacks, band and stack permutations, transposition) gives the same puzzle, so any spread measures sensitivity to tie-breaking and value order. Over $2000$ random relabelings $W$ has median $1001$ (Sudokube), $1713$ (Algorithm~X), $1874$ (Norvig) and $1750$ (Sudokube without R3); the means are $1236$, $1972$, $2145$, $2023$. The spread is large: Sudokube's $W$ ranges from $60$ to $5881$ and the original orientation ($865$) lies below its median. Sudokube writes fewer digits than Algorithm~X on $1898$ of $2000$ relabelings (more on $94$), than Norvig on $1926$ (more on $70$), and than itself without R3 on $1928$ (more on $64$); the median ratio is $1.58$, $1.72$ and $1.62$. The result therefore survives, but ``half as many digits'' overstates it: a typical factor is $1.6$ to $1.7$, with large variation.
+
+\paragraph{Corpus of 3000 minimal puzzles.} Totals of $W$ (ratio other/Sudokube): Algorithm~X $217\,481$ ($1.084$), Norvig $221\,654$ ($1.105$), Sudokube without R3 $218\,450$ ($1.089$) against $200\,630$. Sudokube wins/ties/losses against Algorithm~X $698/1952/350$ (sign test $p=3\times10^{-27}$; mean paired difference $-5.6$ digits, 95\% bootstrap interval $[-7.0,-4.5]$). The $150$-puzzle experiment above had too little power: its point estimate ($3.7\%$) is smaller than but consistent with this one.
+Two subsets of ``hard'' puzzles, chosen without using Sudokube's own result: (a) the $486$ puzzles on which plain backtracking needs more than $300\,000$ steps, where the ratio against Algorithm~X is $1.14$ (Norvig $1.16$); (b) the $300$ puzzles on which Algorithm~X and Norvig together took back the most digits when run on a \emph{different relabeling} of the same puzzle, where the ratio is $1.23$ against Algorithm~X and $1.28$ against Norvig ($144$ wins, $86$ losses, $p=1.6\times10^{-4}$, and $162$ wins, $67$ losses, $p=3\times10^{-10}$). Selecting and evaluating on the same run would be biased in Sudokube's favour (regression to the mean), which is why subset (b) selects on a separate run.
+
 \subsection{Wall-clock time}
 
-Fewer steps is not less time: Sudokube does more work per step (counters, queue, three rule families). Median time per puzzle in Python: on the $150$ puzzles, \texttt{tensor\_incr} $0.59$~ms, Algorithm~X $0.40$~ms, \texttt{tensor\_naive} $5.9$~ms (Norvig's solver was not timed: only its step counts were recorded);
-on Inkala's puzzle, \texttt{tensor\_incr} $4.2$~ms against $9.0$~ms for Algorithm~X. So Algorithm~X is faster on typical puzzles and Sudokube on the one that needs the most search.
+Fewer steps is not less time: Sudokube does more work per step (counters, queue, three rule families). Median time per puzzle in Python: on the $150$ puzzles, \texttt{tensor\_incr} $0.56$~ms, Algorithm~X $0.35$~ms, Norvig's dict-style reference $0.99$~ms, \texttt{tensor\_naive} $5.0$~ms;
+on the $300$ puzzles of subset (b) the medians are $0.67$, $0.53$, $1.19$ and $10.4$~ms; on Inkala's puzzle (relabelings), \texttt{tensor\_incr} $4.4$~ms, Algorithm~X $8.2$~ms, Norvig $10.2$~ms for Algorithm~X. So Algorithm~X is the fastest on typical and moderately hard puzzles, Sudokube is faster than Norvig's solver everywhere, and Sudokube is the fastest on Inkala's puzzle, the one that needs the most search.
 
 \subsection{Propagation alone}
 
@@ -346,13 +355,13 @@ On the $10+10+10$ API puzzles, rules R1--R3 solve $10/10$ easy, $5/10$ medium an
 
 \subsection{Threats to validity}
 
-(i) The headline result rests on \emph{one} puzzle; on random puzzles the difference is small. A conclusion about hard puzzles in general needs a larger corpus of verified hard puzzles. (ii) Step counts are a proxy and the algorithms count steps differently (a Sudokube step is a cell becoming determined, an Algorithm~X step is a row selection, a Norvig step is a square reduced to one digit); both write one cell per step in the displayed grid, but the counts are not a measure of CPU work.
+(i) The largest effect rests on one puzzle (and its relabelings); the effect on random and baseline-hard minimal puzzles is smaller ($8$--$28\%$ in total digits) but statistically clear. Our ``hard'' puzzles are hard for backtracking or for the two baselines, not necessarily for humans; published corpora (top1465, Royle's 17-clue grids) and fast external solvers (tdoku, JSolve, SAT) were not tested. (i') Norvig's solver is our re-implementation, validated against a dict-style transcription of his algorithm but not against his original file. (ii) Step counts are a proxy and the algorithms count steps differently (a Sudokube step is a cell becoming determined, an Algorithm~X step is a row selection, a Norvig step is a square reduced to one digit); both write one cell per step in the displayed grid, but the counts are not a measure of CPU work.
 (iii) Random minimal puzzles are not human-hard puzzles. (iv) Timings are Python timings of one implementation each, measured on one machine. (v) The API's puzzles are often non-unique, which makes them unsuitable for judging deduction.
 
 \section{Conclusion and future work}
 
 Sudokube is a sound, complete and order-independent propagation scheme on a candidate tensor that coincides with the reduced exact-cover matrix, plus one rule (pointing) that exact-cover search lacks.
-On Inkala's puzzle that rule halves the number of digits written compared with Algorithm~X and with Norvig's solver, while on random puzzles Algorithm~X is close and faster in wall-clock time, and Norvig's solver is measurably behind. Natural next steps: the converse of R3 (claiming), the line counters of Proposition~\ref{prop:cost}(c)
+On Inkala's puzzle that rule reduces the number of digits written by a typical factor of $1.6$--$1.7$ (up to $2.1$ in the published orientation) compared with Algorithm~X and with Norvig's solver, while on random puzzles the advantage is $8$--$10\%$ (about $25\%$ on baseline-hard puzzles) and Algorithm~X is faster in wall-clock time. Natural next steps: the converse of R3 (claiming), the line counters of Proposition~\ref{prop:cost}(c)
 to obtain the $\Ox(N^3)$ bound in the implementation, and a corpus of verified hard puzzles to measure how often the pointing advantage materialises.
 
 \begin{thebibliography}{9}

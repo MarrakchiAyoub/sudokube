@@ -137,6 +137,7 @@ def norvig(grid, limit=None):
                 for br in range(3) for bc in range(3)])
     units_of = [[u for u in units if s in u] for s in range(81)]
     peers = [sorted({x for u in units_of[s] for x in u} - {s}) for s in range(81)]
+    tr.nodes = 0
     guess_cell = [None]
     log: list[int] = []  # cells written since the current search level was entered
 
@@ -165,6 +166,7 @@ def norvig(grid, limit=None):
         return all(eliminate(vals, s, d2) for d2 in vals[s].replace(d, ""))
 
     def search(vals):
+        tr.nodes += 1
         if all(len(v) == 1 for v in vals):
             return vals
         _, s = min((len(vals[x]), x) for x in range(81) if len(vals[x]) > 1)

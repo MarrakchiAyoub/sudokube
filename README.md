@@ -103,6 +103,10 @@ scripts/live/  live API, fuzz and profiling scripts (not run by pytest)
 docs/          build-spec.md, live-findings.md
 ```
 
+## Benchmark
+
+`docs/benchmark.md` (from `scripts/live/benchmark_full.py`) tests the paper's claims: 2,000 relabelings of Inkala's puzzle, 3,000 random minimal puzzles with two hard subsets, and wall-clock against a dict-style transcription of Norvig's solver. Not yet run: tdoku/JSolve, a SAT solver and published hard corpora (they need downloads).
+
 ## License
 
 [MIT](LICENSE). The puzzles in `tests/fixtures/` come from API Ninjas and stay subject to their terms.
